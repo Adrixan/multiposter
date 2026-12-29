@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One dot fanning out to three: one photo, many groups. 108 dp canvas, content inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+  <path
+    android:strokeColor="#FF4ADE80"
+    android:strokeWidth="3.5"
+    android:strokeLineCap="round"
+    android:fillColor="#00000000"
+    android:pathData="M40,54 L66,38 M40,54 L66,54 M40,54 L66,70" />
+  <path android:fillColor="#FF4ADE80" android:pathData="M40,54m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+  <path android:fillColor="#FFA7F3D0" android:pathData="M66,38m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+  <path android:fillColor="#FFA7F3D0" android:pathData="M66,54m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+  <path android:fillColor="#FFA7F3D0" android:pathData="M66,70m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+</vector>

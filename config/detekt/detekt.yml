@@ -1,0 +1,29 @@
+# Overrides on top of the detekt default configuration (--build-upon-default-config).
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9_]*'
+complexity:
+  TooManyFunctions:
+    # Android components (engine, repositories, view models) gather lifecycle and callback methods; 15 keeps them
+    # cohesive instead of splitting one responsibility across several classes.
+    thresholdInClasses: 15
+    thresholdInObjects: 15
+  LongParameterList:
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    ignoreAnnotated: ['Composable']
+exceptions:
+  SwallowedException:
+    # Parsers turn their own validation exceptions into readable results on purpose.
+    ignoredExceptionTypes: ['InvalidLibrary', 'InterruptedException', 'NumberFormatException', 'ParseException', 'MalformedURLException']
+style:
+  MagicNumber:
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreEnums: true
+    ignoreAnnotated: ['Composable', 'Preview']
+    excludes: ['**/test/**', '**/androidTest/**', '**/ui/theme/**']
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview']

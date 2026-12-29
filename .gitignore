@@ -1,0 +1,27 @@
+# Build outputs
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+release/
+# Signing: never in git
+keystore.properties
+*.p12
+*.jks
+*.keystore
+*.pass
+# Scratch and IDE
+.scratch/
+.idea/
+*.iml
+.DS_Store
+captures/
+
+# gomobile output (scripts/build-gocore.sh)
+app/libs/*.aar
+app/libs/*.jar
+
+# cpx config (local)
+.agents/cpx.conf
