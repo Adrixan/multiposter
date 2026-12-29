@@ -40,7 +40,11 @@ internal fun PhotoForm(
     val name = networkLabel(network)
     if (model.choices.isNotEmpty()) {
         DestinationChoice(network, model)
-        LinkFeedback(model, SocialError.BAD_LOGIN to R.string.photo_login)
+        LinkFeedback(
+            model,
+            SocialError.BAD_LOGIN to R.string.photo_login,
+            SocialError.REJECTED to R.string.photo_rejected,
+        )
         return
     }
     if (model.sites.isNotEmpty()) {
@@ -59,7 +63,11 @@ internal fun PhotoForm(
     val warning =
         if (network == Network.X) stringResource(R.string.x_warning) else stringResource(R.string.photo_warning, name)
     Text(warning, color = MaterialTheme.colorScheme.error)
-    LinkFeedback(model, SocialError.BAD_LOGIN to R.string.photo_login)
+    LinkFeedback(
+        model,
+        SocialError.BAD_LOGIN to R.string.photo_login,
+        SocialError.REJECTED to R.string.photo_rejected,
+    )
     Button(onClick = { model.begin(network) }, enabled = !model.busy) {
         Text(stringResource(R.string.photo_sign_in, name))
     }

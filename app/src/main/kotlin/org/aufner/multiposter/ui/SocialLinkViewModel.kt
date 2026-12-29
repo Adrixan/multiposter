@@ -22,6 +22,7 @@ private val keepsSession =
         SocialError.NETWORK,
         SocialError.TIMEOUT,
         SocialError.RATE_LIMITED,
+        SocialError.REJECTED,
         SocialError.STORE,
         SocialError.DESTINATION_CONFLICT,
     )

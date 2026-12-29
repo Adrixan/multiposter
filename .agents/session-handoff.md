@@ -3,6 +3,20 @@
 This repository starts with version 0.6.1. Earlier versions were developed privately. Rules and decisions are in
 `AGENTS.md`, the design is in `docs/concept.md`, the changes per version are in `CHANGELOG.md`.
 
+## 2026-12-29 | 0.6.2 (12): refused sign-ins
+- Reported with 0.6.1: Threads showed `net::ERR_HTTP_RESPONSE_CODE_FAILURE`, the cookie banner of Instagram could not be
+  closed, X ended with "Die Plattform hat die Anfrage abgelehnt" after the sign-in.
+- X: the account check called an address without the API version, which answers 404 to everybody. Now
+  `/i/api/1.1/account/verify_credentials.json`; a made-up session gets a proper 401 there. The CreateTweet ID and its
+  feature switches are renewed as well. Their validity cannot be tested without an account.
+- Threads and Instagram: Meta answered one test connection with an empty 429. That gives exactly the reported error page,
+  and a 429 for the banner's request leaves the banner open. That the reporting phone got the same answer is an inference.
+  The app cannot lift such a limit. It explains it now and keeps the banner's answer between visits.
+- Checked in the emulator with the real public pages: all four services reach their fields; simulated 429 for the page and
+  for the banner; retry; the banner stays closed after reopening; an invented leftover session is wiped.
+- Not checked: a real sign-in and a real post. X may refuse the post, because its web client also sends a computed request
+  signature (`x-client-transaction-id`) that this app does not imitate on purpose.
+
 ## 2026-12-29 | First public release, 0.6.1 (11)
 - Reported: the sign-in pages of X, Threads and Instagram showed a black or unusable page on a phone, Pinterest worked.
 - Cause: the WebView in `ui/SignInPage.kt` had no layout parameters. Compose then uses WRAP_CONTENT and Android gives

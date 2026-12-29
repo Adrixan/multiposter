@@ -136,7 +136,8 @@ The store never puts session values in list keys. Removing a destination only de
 - Pinterest follows py3pin. The app lists the account's own boards. The board ID identifies the target. Only the fixed Pinterest upload
   bucket receives a separate multipart request, without login cookies. A positive storage response
   and a matching processing signature must precede Pin creation.
-- X uses gobird’s bundled CreateTweet query ID. Its upload origin is fixed. The app checks the media
+- X follows gobird with a bundled CreateTweet query ID (reviewed 2026-12-29). The account check needs the versioned
+  address `/i/api/1.1/…`; without the version X answers 404 to everybody. Its upload origin is fixed. The app checks the media
   ID after FINALIZE and checks the published photo ID in the reply. An absent photo is uncertain.
   Error 226 ends the attempt. The original gobird fallback at that point would send only text.
 - An expired session or a challenge stops the request. A lost or ambiguous publication reply requires
