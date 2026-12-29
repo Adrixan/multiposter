@@ -53,6 +53,9 @@ This repository is **public**: no private data, local paths, account names or qu
 
 - The sign-in page needs a WebView with fixed `LayoutParams` (MATCH_PARENT). Without them Android reports a page
   height of 0 and pages that fill the window (X, Threads, Instagram) stay black.
+- Meta answers a connection with too many requests with an empty 429, for the page or for the cookie banner's button. The
+  app explains it (`PageProblem`) and never works around it. A visit without a sign-in keeps its cookies, so that the
+  service does not see a new device each time; any finished session is wiped (`keepsVisit`).
 
 ## Release
 - `keystore.properties` (git-ignored) names `storeFile`, `storePasswordFile`, `keyAlias`; `app/build.gradle.kts` signs

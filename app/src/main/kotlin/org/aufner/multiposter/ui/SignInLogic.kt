@@ -1,6 +1,9 @@
 package org.aufner.multiposter.ui
 
+import androidx.annotation.StringRes
+import org.aufner.multiposter.R
 import org.aufner.multiposter.domain.Network
+import org.aufner.multiposter.domain.photoNetworks
 
 /** The page on which a service asks for user name and password, and the cookies that prove a finished sign-in. */
 private class WebSignIn(
@@ -36,6 +39,43 @@ internal fun sessionFrom(
         }
     val finished = values.all { it.second.isNotBlank() } && (signIn.marker == null || signIn.marker in pairs)
     return if (finished) values.joinToString("; ") { (name, value) -> "$name=$value" } else null
+}
+
+/** Why the service's page does not show. */
+internal enum class PageProblem(
+    @param:StringRes val messageRes: Int,
+) {
+    OFFLINE(R.string.social_network),
+    LIMITED(R.string.page_limited),
+    REFUSED(R.string.page_refused),
+}
+
+private const val TOO_MANY_REQUESTS = 429
+
+internal fun httpProblem(status: Int): PageProblem =
+    if (status == TOO_MANY_REQUESTS) PageProblem.LIMITED else PageProblem.REFUSED
+
+/** Whether the service itself refused a request of its page, so that a button there may do nothing. */
+internal fun limitsPage(
+    network: Network,
+    host: String?,
+    status: Int,
+): Boolean {
+    val site = signInPage(network)?.removePrefix("https://")?.substringBefore('/')?.removePrefix("www.") ?: return false
+    return status == TOO_MANY_REQUESTS && (host == site || host.orEmpty().endsWith(".$site"))
+}
+
+/**
+ * A visit without a sign-in may keep its cookies: the answer to the cookie banner stays valid, and the service does
+ * not see a new device at every attempt. A finished sign-in at any service leaves nothing behind for the next account:
+ * Threads can sign in through Instagram, so a visit there may hold a session of the other service.
+ */
+internal fun keepsVisit(
+    network: Network,
+    cookiesOf: (String) -> String?,
+): Boolean {
+    val sessions = photoNetworks.mapNotNull { sessionFrom(it, signInPage(it)?.let(cookiesOf)) }
+    return signInPage(network) != null && sessions.isEmpty()
 }
 
 internal enum class PageStep { OPEN, FINISH, BLOCK }

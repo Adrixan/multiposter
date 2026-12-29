@@ -3,8 +3,10 @@ package org.aufner.multiposter.ui
 import org.aufner.multiposter.domain.Network
 import org.aufner.multiposter.domain.photoNetworks
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SignInLogicTest {
@@ -25,6 +27,29 @@ class SignInLogicTest {
         assertEquals(visitor, sessionFrom(Network.PINTEREST, "_auth=1; $visitor"))
         assertNull(sessionFrom(Network.MASTODON, "auth_token=a; ct0=b"))
         photoNetworks.forEach { assertNotNull(signInPage(it)) }
+    }
+
+    @Test
+    fun aRefusedPageNamesItsReason() {
+        assertEquals(PageProblem.LIMITED, httpProblem(429))
+        for (status in listOf(400, 403, 404, 500, 503)) assertEquals(PageProblem.REFUSED, httpProblem(status))
+        assertTrue(limitsPage(Network.INSTAGRAM, "www.instagram.com", 429))
+        assertTrue(limitsPage(Network.X, "api.x.com", 429))
+        assertFalse(limitsPage(Network.INSTAGRAM, "www.instagram.com", 403))
+        assertFalse(limitsPage(Network.INSTAGRAM, "static.cdninstagram.com", 429))
+        assertFalse(limitsPage(Network.X, "netflix.com", 429))
+        assertFalse(limitsPage(Network.X, null, 429))
+        assertFalse(limitsPage(Network.MASTODON, "mastodon.social", 429))
+    }
+
+    @Test
+    fun onlyAVisitWithoutAnyAccountKeepsItsCookies() {
+        val visitor = { _: String -> "csrftoken=c; mid=m; guest_id=1" }
+        photoNetworks.forEach { assertTrue(keepsVisit(it, visitor)) }
+        assertTrue(keepsVisit(Network.INSTAGRAM) { null })
+        assertFalse(keepsVisit(Network.MASTODON, visitor))
+        val instagram = { url: String -> if ("instagram" in url) "sessionid=1; csrftoken=c" else visitor(url) }
+        photoNetworks.forEach { assertFalse(keepsVisit(it, instagram)) }
     }
 
     @Test

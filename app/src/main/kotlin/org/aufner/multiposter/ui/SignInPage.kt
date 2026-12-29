@@ -8,6 +8,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -58,7 +59,8 @@ private const val LOADED = 100
 private class PageStatus {
     var host by mutableStateOf("")
     var progress by mutableIntStateOf(0)
-    var failed by mutableStateOf(false)
+    var problem by mutableStateOf<PageProblem?>(null)
+    var limited by mutableStateOf(false)
 }
 
 /**
@@ -106,23 +108,30 @@ internal fun SignInPage(
                 .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
-            if (status.progress < LOADED && !status.failed) {
+            if (status.progress < LOADED && status.problem == null) {
                 LinearProgressIndicator(progress = { status.progress / LOADED.toFloat() }, Modifier.fillMaxWidth())
             }
-            if (status.failed) {
-                Text(
-                    stringResource(SocialError.NETWORK.messageRes),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                )
+            val problem = status.problem
+            if (problem != null) {
+                PageNote(stringResource(problem.messageRes, networkLabel(network)))
                 Button(onClick = { web?.reload() }, Modifier.padding(horizontal = 16.dp)) {
                     Text(stringResource(R.string.retry_action))
                 }
+            } else if (status.limited) {
+                PageNote(stringResource(R.string.page_limited_hint, networkLabel(network)))
             }
             SignInView(network, start, model, status) { web = it }
         }
     }
 }
+
+@Composable
+private fun PageNote(text: String) =
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 
 @Composable
 private fun SignInView(
@@ -150,13 +159,13 @@ private fun SignInView(
                             status.progress = newProgress
                         }
                     }
-                forgetVisits { loadUrl(start) }
+                forgetAccount(network) { loadUrl(start) }
                 onCreated(this)
             }
         },
-        update = { it.visibility = if (status.failed) WebView.INVISIBLE else WebView.VISIBLE },
+        update = { it.visibility = if (status.problem != null) WebView.INVISIBLE else WebView.VISIBLE },
         onRelease = {
-            it.forgetVisits()
+            it.forgetAccount(network, refused = status.problem != null)
             it.destroy()
         },
     )
@@ -174,8 +183,13 @@ private fun WebView.restrict() =
         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
     }
 
-/** Every sign-in starts and ends without traces of another account. */
-private fun WebView.forgetVisits(then: () -> Unit = {}) {
+/** Every sign-in starts and ends without traces of another account, and starts afresh after a refused page. */
+private fun WebView.forgetAccount(
+    network: Network,
+    refused: Boolean = false,
+    then: () -> Unit = {},
+) {
+    if (!refused && keepsVisit(network) { CookieManager.getInstance().getCookie(it) }) return then()
     clearCache(true)
     WebStorage.getInstance().deleteAllData()
     CookieManager.getInstance().run {
@@ -197,11 +211,16 @@ private suspend fun SocialLinkViewModel.awaitSession(network: Network) {
     last?.let { signedIn(network, it) }
 }
 
+private const val PAGE_KIND = "location.protocol"
+private const val ERROR_PAGE = "\"chrome-error:\""
+
 private class SignInClient(
     private val network: Network,
     private val model: SocialLinkViewModel,
     private val status: PageStatus,
 ) : WebViewClient() {
+    private var refusal: PageProblem? = null
+
     override fun shouldOverrideUrlLoading(
         view: WebView,
         request: WebResourceRequest,
@@ -216,7 +235,8 @@ private class SignInClient(
         url: String,
         favicon: Bitmap?,
     ) {
-        status.failed = false
+        status.problem = null
+        status.limited = false
         status.host = url.toUri().host.orEmpty()
     }
 
@@ -228,7 +248,29 @@ private class SignInClient(
         if (!request.isForMainFrame) return
         // A form that ends in a redirect to the app may arrive here instead of in shouldOverrideUrlLoading.
         if (shouldOverrideUrlLoading(view, request)) return
-        status.failed = true
+        status.problem = PageProblem.OFFLINE
+    }
+
+    override fun onReceivedHttpError(
+        view: WebView,
+        request: WebResourceRequest,
+        errorResponse: WebResourceResponse,
+    ) {
+        if (request.isForMainFrame) {
+            refusal = httpProblem(errorResponse.statusCode)
+        } else if (limitsPage(network, request.url.host, errorResponse.statusCode)) {
+            status.limited = true
+        }
+    }
+
+    // A refusal can come with a page of the service that explains it. Without one the browser shows its own error page.
+    override fun onPageFinished(
+        view: WebView,
+        url: String,
+    ) {
+        val problem = refusal ?: return
+        refusal = null
+        view.evaluateJavascript(PAGE_KIND) { if (it == ERROR_PAGE) status.problem = problem }
     }
 
     override fun onRenderProcessGone(

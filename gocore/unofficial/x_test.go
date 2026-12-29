@@ -36,7 +36,7 @@ func TestX(t *testing.T) {
 					t.Fatal("unexpected cookie")
 				}
 				switch r.URL.Host + r.URL.Path {
-				case "x.com/i/api/account/verify_credentials.json":
+				case "x.com/i/api/1.1/account/verify_credentials.json":
 					fmt.Fprint(w, `{"id_str":"482","screen_name":"sunrise"}`)
 				case "upload.twitter.com/i/media/upload.json":
 					if r.Method != "POST" {

@@ -293,6 +293,10 @@
   <string name="photo_remove">Verknüpfung auf diesem Gerät entfernen? Die Sitzung bleibt beim Anbieter aktiv. Beende sie dort bei Bedarf.</string>
   <string name="photo_public">Der Beitrag kann sofort öffentlich sichtbar sein: %1$s.</string>
   <string name="photo_login">Die Anmeldung wurde nicht bestätigt. Melde dich erneut an.</string>
+  <string name="photo_rejected">Die Anmeldung hat funktioniert, aber der Dienst gibt deine Kontodaten gerade nicht heraus. Versuche es später erneut oder installiere eine neuere Version von Multiposter.</string>
+  <string name="page_limited">%1$s nimmt über deinen Internetanschluss gerade keine Anfragen mehr an. Die Sperre ist meist vorübergehend. Warte einige Stunden oder versuche es über ein anderes Netz, zum Beispiel mobile Daten statt WLAN.</string>
+  <string name="page_limited_hint">%1$s beantwortet gerade nicht alle Anfragen. Reagiert ein Knopf nicht, zum Beispiel beim Cookie-Hinweis, warte einige Zeit und tippe dann auf „Neu laden“.</string>
+  <string name="page_refused">%1$s zeigt die Anmeldeseite gerade nicht an. Versuche es später erneut.</string>
   <string name="photo_challenge">Der Dienst verlangt eine Sicherheitsprüfung. Bestätige sie in seiner App oder auf seiner Website und melde dich hier erneut an. Prüfe vor dem erneuten Senden dein Profil.</string>
   <string name="photo_upload_failed">Der Dienst hat den Foto-Upload nicht bestätigt. Multiposter hat keinen Beitrag abgeschickt.</string>
   <string name="photo_conflict">Trenne zuerst das Instagram-Konto, um das Facebook-Ziel zu ändern. Wähle das neue Ziel danach auch in deinen Verteilern aus.</string>
