@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.3 (2026-12-30)
+- Fixed: Pinterest posts ended with an error while Pinterest was still processing the photo. The app now waits up to a
+  minute for it.
+- Fixed: Instagram took the photo but refused the post. The app now publishes the way the Instagram website does.
+- New: Instagram shows only photos between 3:4 and 1.91:1. Taller or wider photos get white bars there, nothing is cut
+  off.
+- New: a failed post to X, Threads, Pinterest or Instagram names the error code of the service, for example
+  `Fehlercode: publish 404`. A clear refusal now counts as "Nicht gesendet" instead of "Unklar".
+- New: **Mit der App von … posten** below such a failed post opens the app of the service with photo and text. You
+  finish the post there. X may refuse automatic posts in general, so this can be the only way for X.
+
 ## 0.6.2 (2026-12-29)
 - Fixed: X reported "Die Plattform hat die Anfrage abgelehnt" after a sign-in that had worked. The app asked X for the
   account name at an address that no longer exists.

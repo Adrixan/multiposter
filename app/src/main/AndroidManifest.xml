@@ -14,6 +14,14 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+  <!-- ui/HandOver.kt: a post that failed can be finished in the service's own app. -->
+  <queries>
+    <package android:name="com.instagram.android" />
+    <package android:name="com.instagram.barcelona" />
+    <package android:name="com.pinterest" />
+    <package android:name="com.twitter.android" />
+  </queries>
+
   <!-- Sessions are full account credentials: no backup, no device transfer. -->
   <application
     android:name=".MultiposterApp"

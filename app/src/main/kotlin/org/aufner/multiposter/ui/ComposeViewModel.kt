@@ -34,8 +34,8 @@ class ComposeViewModel(
     private val mutableState =
         MutableStateFlow(ComposeUiState(messengers = messengers.map { MessengerUiState(it.network) }))
     val state: StateFlow<ComposeUiState> = mutableState.asStateFlow()
-    private var preparedFile: File? = null
-        set(value) {
+    internal var preparedFile: File? = null
+        private set(value) {
             if (field != value) field?.delete()
             field = value
         }

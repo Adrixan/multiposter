@@ -176,7 +176,7 @@ private fun SignalWaiting(
                 sharing = true
                 scope.launch {
                     val file = model.share(waiting)
-                    failed = file == null || !context.shareSignalCode(file)
+                    failed = file == null || !context.shareFile(file, "image/png")
                     sharing = false
                 }
             },

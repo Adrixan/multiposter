@@ -23,6 +23,9 @@ This repository is **public**: no private data, local paths, account names or qu
 - Linking (2026-12-29): username and password, or at most an app password, must suffice; never anything like cookie
   inspection. Sign-in happens on the service's own page (`ui/SignInPage.kt`); never ask for session values, tokens or
   numeric IDs. No sign-in of the app's own with a password, no evasion of a security check.
+- Refused posts (2026-12-30): X's request signature against automation is not imitated. A post that was surely refused can
+  be finished in the service's own app instead (`ui/HandOver.kt`); an unclear one cannot. Error codes shown to the user
+  contain only the step, the status and a code word (`social.Explain`).
 - Distribution (2026-12-29): open source under AGPL-3.0-only with signed APKs on GitHub releases. No store release.
   mautrix-signal (AGPL-3.0) and `go.mau.fi/libsignal` (GPL-3.0) require the full source for everyone who gets an APK: a
   release always belongs to a pushed tag. Run `scripts/licenses.py` after every dependency change.

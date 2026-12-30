@@ -119,9 +119,19 @@ func TestSocialFailure(t *testing.T) {
 			t.Fatal("foreign error recognized")
 		}
 	}
+	if SocialDetail("multiposter.social:rejected:publish 404") != "publish 404" || SocialDetail("multiposter.social:rejected:A name") != "" || SocialDetail("nope:publish 404") != "" {
+		t.Fatal("detail")
+	}
 	r := newRunner()
 	defer r.close()
-	err := socialRun(r, time.Nanosecond, func(ctx context.Context) error { <-ctx.Done(); return social.Timeout })
+	err := socialRun(r, time.Nanosecond, func(ctx context.Context) error {
+		<-ctx.Done()
+		return social.Explain(social.UploadFailed, "processing", "registered", "A Name", "secret=value")
+	})
+	if SocialFailure(err.Error()) != "upload_failed" || SocialDetail(err.Error()) != "processing registered" {
+		t.Fatal("deadline lost detail")
+	}
+	err = socialRun(r, time.Nanosecond, func(ctx context.Context) error { <-ctx.Done(); return social.Timeout })
 	if err != social.Timeout || SocialFailure(err.Error()) != "timeout" {
 		t.Fatal("deadline lost reason")
 	}

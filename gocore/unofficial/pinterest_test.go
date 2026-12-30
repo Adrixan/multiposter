@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/Adrixan/multiposter/gocore/social"
 	"github.com/Adrixan/multiposter/gocore/social/socialtest"
@@ -30,18 +31,20 @@ func checkJPEG(t *testing.T, r *http.Request, field string, img []byte) {
 }
 
 func TestPinterest(t *testing.T) {
+	const other = "https://pinterest-media-upload.s3.us-east-1.amazonaws.com/"
 	for _, tc := range []struct {
 		name  string
 		want  error
 		posts int
 	}{
 		{"success", nil, 1}, {"expired", social.SignedOut, 0}, {"challenge", social.Challenge, 0}, {"upload", social.UploadFailed, 0},
-		{"host", social.UploadFailed, 0}, {"signature", social.UploadFailed, 0}, {"lost", social.Network, 1}, {"malformed", social.Network, 1},
+		{"host", social.UploadFailed, 0}, {"fakeHost", social.UploadFailed, 0}, {"region", nil, 1}, {"signature", social.UploadFailed, 0},
+		{"slow", nil, 1}, {"failed", social.UploadFailed, 0}, {"refused", social.Rejected, 1}, {"lost", social.Network, 1}, {"malformed", social.Network, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestClient(t, scenario{service: "pinterest"})
 			ctx := context.Background()
-			posts, seen, boards := 0, 0, 0
+			posts, seen, boards, polls := 0, 0, 0, 0
 			img, path := photo(t)
 			c.rt = socialtest.Transport(func(r *http.Request) (*http.Response, error) {
 				defer r.Body.Close()
@@ -49,12 +52,12 @@ func TestPinterest(t *testing.T) {
 				if r.GetBody != nil || r.URL.Scheme != "https" {
 					t.Fatal("unsafe request")
 				}
-				if r.URL.String() == bucket {
+				if address := r.URL.String(); address == bucket || tc.name == "region" && address == other {
 					if r.Header.Get("Cookie")+r.Header.Get("Authorization")+r.Header.Get("X-CSRFToken") != "" || tc.name == "host" {
 						t.Fatal("credential or host leak")
 					}
 					checkJPEG(t, r, "file", img)
-					if r.FormValue("key") != "ticket" || r.Method != "POST" {
+					if r.FormValue("key") != "ticket" || r.FormValue("size") != "7" || r.Method != "POST" {
 						t.Fatal("bucket form")
 					}
 					seen++
@@ -100,17 +103,29 @@ func TestPinterest(t *testing.T) {
 						return w.Result(), nil
 					}
 					host := bucket
-					if tc.name == "host" {
+					switch tc.name {
+					case "host":
 						host = "https://example.invalid/"
+					case "fakeHost":
+						host = "https://pinterest-media-upload.s3.amazonaws.com.example.invalid/"
+					case "region":
+						host = other
 					}
-					data = fmt.Sprintf(`{"entry":{"upload_id":"999","upload_url":%q,"upload_parameters":{"key":"ticket"}}}`, host)
+					data = fmt.Sprintf(`{"note":"new","entry":{"upload_id":"999","upload_url":%q,"upload_parameters":{"key":"ticket","size":7,"none":null}}}`, host)
 				case "/resource/VIPResource/get/":
 					if seen != 1 || encode(body.Options["upload_ids"]) != `["999"]` {
 						t.Fatal("upload ID")
 					}
 					data = `{"999":{"status":"succeeded","signature":"image"}}`
+					polls++
 					if tc.name == "signature" {
 						data = `{"status":"succeeded"}`
+					}
+					if tc.name == "failed" {
+						data = `{"999":{"status":"failed"}}`
+					}
+					if tc.name == "slow" && polls < 20 {
+						data = []string{`{}`, `{"999":{"status":"registered"}}`, `{"999":{"status":"processing","signature":null}}`}[polls%3]
 					}
 				case "/resource/PinResource/create/":
 					posts++
@@ -120,6 +135,10 @@ func TestPinterest(t *testing.T) {
 					}
 					if tc.name == "lost" {
 						return nil, context.DeadlineExceeded
+					}
+					if tc.name == "refused" {
+						fmt.Fprint(w, `{"resource_response":{"error":{"message":"A sentence","code":29}}}`)
+						return w.Result(), nil
 					}
 					data = `{"id":"987"}`
 					if tc.name == "malformed" {
@@ -147,8 +166,11 @@ func TestPinterest(t *testing.T) {
 			if groups, _ := c.Groups(); len(groups) != 1 || groups[0].Title != "Pinterest · @sunrise · Sky" {
 				t.Fatal("label")
 			}
-			if err := c.SendPhoto(ctx, "pinterest-456", path, caption); err != tc.want || posts != tc.posts {
+			if err := c.SendPhoto(ctx, "pinterest-456", path, caption); !errors.Is(err, tc.want) || posts != tc.posts {
 				t.Fatalf("%v posts=%d", err, posts)
+			} else if want, ok := map[string]string{"upload": "storage 403", "signature": "processing succeeded", "failed": "processing failed",
+				"host": "upload no_ticket", "refused": "publish 200 29"}[tc.name]; ok && social.Detail(err.Error()) != want {
+				t.Fatalf("detail %v", err)
 			}
 		})
 	}

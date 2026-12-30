@@ -103,24 +103,39 @@ internal class SignalShare(
     }
 }
 
-internal fun Context.shareSignalCode(file: File): Boolean =
+/** Hands a file to another app: to [app] if it is installed, otherwise to the one the user picks. */
+internal fun Context.shareFile(
+    file: File,
+    mime: String,
+    text: String = "",
+    app: String? = null,
+): Boolean =
     try {
         val uri = FileProvider.getUriForFile(this, "$packageName.signalcode", file)
         val send =
             Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
+                type = mime
+                if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 clipData = ClipData.newRawUri(null, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         val chooser = Intent.createChooser(send, null)
         chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, MainActivity::class.java)))
-        startActivity(chooser)
+        if (app == null || !opens(Intent(send).setPackage(app))) startActivity(chooser)
         true
     } catch (_: ActivityNotFoundException) {
         false
     } catch (_: SecurityException) {
         false
     } catch (_: IllegalArgumentException) {
+        false
+    }
+
+private fun Context.opens(intent: Intent): Boolean =
+    try {
+        startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
         false
     }

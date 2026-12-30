@@ -3,6 +3,7 @@ package org.aufner.multiposter.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,8 +98,8 @@ internal fun PickerRow(
 internal fun RunRow(
     row: TargetUiState,
     showNetwork: Boolean,
-    canRetry: Boolean,
-    onRetry: () -> Unit,
+    isRunning: Boolean,
+    actions: FailedPostActions,
 ) {
     val failed = row.status == TargetStatus.FAILED
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -132,30 +133,43 @@ internal fun RunRow(
         if (row.status == TargetStatus.SENT && "-fb-" in row.target.id) {
             Text(stringResource(R.string.facebook_notice), style = MaterialTheme.typography.bodySmall)
         }
-        if (failed) RunFailure(row, canRetry, onRetry)
+        if (failed) RunFailure(row, isRunning, actions)
     }
 }
 
 @Composable
 private fun RunFailure(
     row: TargetUiState,
-    canRetry: Boolean,
-    onRetry: () -> Unit,
+    isRunning: Boolean,
+    actions: FailedPostActions,
 ) {
     val unclear = R.string.send_unclear.takeIf { row.uncertain }
     (row.failureReason ?: unclear?.let { stringResource(it) })?.let {
         Text(it, style = MaterialTheme.typography.bodyMedium)
     }
-    if (canRetry && row.retryable) {
-        val label = stringResource(R.string.send_retry_named, row.target.title)
-        TextButton(
-            onClick = onRetry,
-            contentPadding = PaddingValues(),
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
-        ) {
-            Text(stringResource(R.string.send_retry))
+    if (isRunning) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (row.retryable) {
+            val label = stringResource(R.string.send_retry_named, row.target.title)
+            TextButton(
+                onClick = { actions.onRetry(row) },
+                contentPadding = PaddingValues(),
+                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = label },
+            ) {
+                Text(stringResource(R.string.send_retry))
+            }
+        }
+        if (row.canHandOver) {
+            TextButton(
+                onClick = { actions.onHandOver(row) },
+                contentPadding = PaddingValues(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.hand_over, networkLabel(row.target.network)))
+            }
         }
     }
+    if (row.canHandOver) Text(stringResource(R.string.hand_over_hint), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

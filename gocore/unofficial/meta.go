@@ -14,15 +14,29 @@ import (
 	"github.com/google/uuid"
 )
 
-// Session authentication and photo fields follow instagrapi's auth, account,
-// photo and crossposting mixins. No password collection or sign-in retries.
-func (a account) metaHeaders() http.Header {
+const instagramSite = "https://www.instagram.com"
+
+// settle is the wait between upload and publication.
+var settle = 3 * time.Second
+
+// webHeaders name the web client that the session belongs to. Photos go through the website's requests:
+// the ones of the phone app accept the upload from a web session, but then refuse to publish it.
+func (a account) webHeaders() http.Header {
 	h := make(http.Header)
+	h.Set("X-ASBD-ID", "359341")
 	if a.Service == "threads" {
 		h.Set("X-IG-App-ID", "238260118697367")
-		h.Set("X-ASBD-ID", "359341")
 		return h
 	}
+	h.Set("X-IG-App-ID", "936619743392459")
+	h.Set("X-Requested-With", "XMLHttpRequest")
+	return h
+}
+
+// The account check and the linked Facebook profile follow instagrapi's auth, account and
+// crossposting mixins. No password collection or sign-in retries.
+func (a account) metaHeaders() http.Header {
+	h := make(http.Header)
 	h.Set("X-IG-App-ID", "567067343352427")
 	h.Set("X-IG-Device-ID", a.Device)
 	auth := encode(object{"ds_user_id": a.UID, "sessionid": a.Key, "should_use_header_over_cookies": true})
@@ -133,14 +147,11 @@ func facebookProfile(raw json.RawMessage) string {
 
 func (c *Client) meta(ctx context.Context, a account, jpeg []byte, text string, width, height int) error {
 	id := strconv.FormatInt(time.Now().UnixMilli(), 10)
-	entity := id + "_0_" + strconv.FormatUint(1000000000+uint64(uuid.New().ID()), 10)
-	params := object{"upload_id": id, "media_type": "1", "xsharing_user_ids": "[]", "retry_context": encode(object{"num_step_auto_retry": 0, "num_reupload": 0, "num_step_manual_retry": 0})}
-	headers := a.metaHeaders()
+	entity := "fb_uploader_" + id
+	params := object{"media_type": 1, "upload_id": id, "upload_media_height": height, "upload_media_width": width}
+	headers := a.webHeaders()
 	if a.Service == "threads" {
-		entity = "fb_uploader_" + id
-		params = object{"is_sidecar": "0", "is_threads": "1", "media_type": 1, "upload_id": id, "upload_media_height": height, "upload_media_width": width}
-	} else {
-		headers.Set("X_FB_PHOTO_WATERFALL_ID", uuid.NewString())
+		params["is_sidecar"], params["is_threads"] = "0", "1"
 	}
 	headers.Set("X-Entity-Type", "image/jpeg")
 	headers.Set("Offset", "0")
@@ -155,30 +166,34 @@ func (c *Client) meta(ctx context.Context, a account, jpeg []byte, text string, 
 		return err
 	}
 	if result.Status != "ok" || result.ID.String() != id {
-		return social.UploadFailed
+		return social.Explain(social.UploadFailed, "upload", "no_id")
 	}
 	// Allow processing, then configure exactly once, even on a lost response.
-	if err := social.Pause(ctx, 3*time.Second); err != nil {
+	if err := social.Pause(ctx, settle); err != nil {
 		return social.UploadFailed
 	}
 	if a.Service == "threads" {
 		return c.threads(ctx, a, id, text)
 	}
-	payload := object{
-		"_uuid": a.Device, "device_id": "android-" + strings.ReplaceAll(a.Device, "-", "")[:16],
-		"caption": text, "upload_id": id, "source_type": "4", "multi_sharing": "1",
-		"edits": object{"crop_original_size": []int{width, height}, "crop_center": []int{0, 0}, "crop_zoom": 1},
-		"extra": object{"source_width": width, "source_height": height},
-	}
+	// The form of the website's own photo post, as in open-instagram-api and Matte.
+	body := url.Values{"archive_only": {"false"}, "caption": {text}, "clips_share_preview_to_feed": {"1"}, "disable_comments": {"0"},
+		"disable_oa_reuse": {"false"}, "like_and_view_counts_disabled": {"0"}, "media_share_flow": {"creation_flow"},
+		"source_type": {"library"}, "upload_id": {id}, "video_subtitles_enabled": {"0"}, "jazoest": {checksum(a.CSRF)}}
 	if a.Facebook != "" {
-		payload["share_to_facebook"] = "1"
-		payload["share_to_fb_destination_id"] = a.Facebook
-		payload["share_to_fb_destination_type"] = "USER"
-		payload["no_token_crosspost"] = "1"
-		payload["attempt_id"] = uuid.NewString()
+		body.Set("share_to_facebook", "1")
+		body.Set("share_to_fb_destination_id", a.Facebook)
+		body.Set("share_to_fb_destination_type", "USER")
 	}
-	body := url.Values{"signed_body": {"SIGNATURE." + encode(payload)}}
 	return c.configure(ctx, a, "/api/v1/media/configure/", body)
+}
+
+// checksum is the jazoest field of Meta's forms: a 2 and the sum of the token's characters.
+func checksum(token string) string {
+	sum := 0
+	for _, b := range []byte(token) {
+		sum += int(b)
+	}
+	return "2" + strconv.Itoa(sum)
 }
 
 func (c *Client) configure(ctx context.Context, a account, path string, body url.Values) error {
@@ -190,11 +205,11 @@ func (c *Client) configure(ctx context.Context, a account, path string, body url
 			Type int `json:"media_type"`
 		}
 	}
-	if err := c.request(ctx, a, publish, path, form, []byte(body.Encode()), a.metaHeaders(), &result); err != nil {
+	if err := c.request(ctx, a, publish, path, form, []byte(body.Encode()), a.webHeaders(), &result); err != nil {
 		return err
 	}
 	if result.Status != "ok" || result.Media.Type != 1 || result.Media.ID == "" && result.Media.PK == "" {
-		return social.Network
+		return social.Explain(social.Network, "publish", "no_post")
 	}
 	return nil
 }

@@ -3,6 +3,15 @@
 This repository starts with version 0.6.1. Earlier versions were developed privately. Rules and decisions are in
 `AGENTS.md`, the design is in `docs/concept.md`, the changes per version are in `CHANGELOG.md`.
 
+## 2026-12-30 | 0.6.3 (13): failed posts
+- Reported with 0.6.2: posts to Instagram, X and Pinterest failed. The photo was on neither the Instagram nor the X profile.
+- Pinterest: the app stopped at the first "still processing" answer. It now polls for up to a minute.
+- Instagram: photo and post now use the website's requests, as Threads already did. White bars for unusual formats.
+- X: the failure matches the known 404 for a missing `x-client-transaction-id`. That is an inference; the new error code
+  will show it. The app does not imitate the signature. The user can finish the post in the X app.
+- The co-post fields for Facebook are unverified with the website's request.
+- Not checked: a real post. All tests use simulated services.
+
 ## 2026-12-29 | 0.6.2 (12): refused sign-ins
 - Reported with 0.6.1: Threads showed `net::ERR_HTTP_RESPONSE_CODE_FAILURE`, the cookie banner of Instagram could not be
   closed, X ended with "Die Plattform hat die Anfrage abgelehnt" after the sign-in.
@@ -30,5 +39,5 @@ This repository starts with version 0.6.1. Earlier versions were developed priva
 - Tests and emulator checks use fake messengers, because the arm64 Go library does not start in an x86 emulator.
 
 ## Next
-- Try the sign-in of X, Threads and Instagram with a real account on a phone and post one photo to each.
+- Post one photo each to Instagram, Pinterest and X with 0.6.3. If one fails, the shown "Fehlercode" is the next lead.
 - Possible later: a built-in Telegram api_id pair cannot be published, so Telegram keeps its extra code step.
