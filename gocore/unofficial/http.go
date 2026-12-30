@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Adrixan/multiposter/gocore/social"
@@ -32,8 +34,76 @@ func (s stage) failure() error {
 	}
 }
 
-// No redirects, proxies, retry or cookie jar. A lost final response is uncertain.
+func (s stage) String() string { return [...]string{"account", "upload", "publish"}[s] }
+
+// answer keeps what an error message may show about a reply.
+type answer struct {
+	status int
+	code   string
+	failed bool
+}
+
+// refused is true if the service says that it did not publish. Its own errors (5xx), conflicts and
+// anything unreadable stay uncertain.
+func (a answer) refused() bool {
+	switch a.status {
+	case 408, 409, 425:
+		return false
+	}
+	return a.failed || a.status >= 400 && a.status < 500
+}
+
 func (c *Client) request(ctx context.Context, a account, step stage, path, content string, body []byte, h http.Header, out any) error {
+	var got answer
+	err := c.exchange(ctx, a, step, path, content, body, h, out, &got)
+	if err == nil || step == identify {
+		return err
+	}
+	if step == publish && err == social.Network && got.refused() {
+		err = social.Rejected
+	}
+	status := "no_answer"
+	if got.status != 0 {
+		status = strconv.Itoa(got.status)
+	}
+	return social.Explain(err, step.String(), status, got.code)
+}
+
+// Error identifiers of the services, such as feedback_required or 226. Their sentences never pass.
+var identifier = regexp.MustCompile("^([a-z]{1,20}(_[a-z]{1,20}){1,4}|[0-9]{1,6})$")
+
+func errorCode(flags map[string]json.RawMessage, message, kind string) string {
+	var pin struct {
+		Error struct {
+			API  json.Number `json:"api_error_code"`
+			Code json.Number
+		}
+	}
+	json.Unmarshal(flags["resource_response"], &pin)
+	var list []struct {
+		Code       json.Number
+		Extensions struct{ Code json.Number }
+	}
+	json.Unmarshal(flags["errors"], &list)
+	codes := []string{kind, message, pin.Error.API.String(), pin.Error.Code.String()}
+	for _, e := range list {
+		codes = append(codes, e.Code.String(), e.Extensions.Code.String())
+	}
+	for _, code := range codes {
+		if identifier.MatchString(code) {
+			return code
+		}
+	}
+	for part, code := range map[string]string{"aspect ratio": "aspect_ratio", "useragent": "user_agent"} {
+		if strings.Contains(strings.ToLower(message), part) {
+			return code
+		}
+	}
+	return ""
+}
+
+// No redirects, proxies, retry or cookie jar. A lost final response is uncertain.
+func (c *Client) exchange(ctx context.Context, a account, step stage, path, content string, body []byte, h http.Header, out any, got *answer) error {
 	spec := services[a.Service]
 	if a.Service != c.service || !strings.HasPrefix(path, "/") {
 		return social.BadInput
@@ -42,9 +112,16 @@ func (c *Client) request(ctx context.Context, a account, step stage, path, conte
 	if body != nil {
 		method = "POST"
 	}
-	origin := spec.origin
-	if a.Service == "x" && step == upload {
+	origin, page := spec.origin, spec.origin
+	switch {
+	case a.Service == "x" && step == upload:
 		origin = "https://upload.twitter.com"
+	case a.Service == "instagram" && step != identify:
+		// Its website uploads to the app's host and publishes on its own.
+		page = instagramSite
+		if step == publish {
+			origin = page
+		}
 	}
 	r, err := http.NewRequestWithContext(ctx, method, origin+path, bytes.NewReader(body))
 	if err != nil {
@@ -58,11 +135,11 @@ func (c *Client) request(ctx context.Context, a account, step stage, path, conte
 		r.Header.Set("Content-Type", content)
 	}
 	r.Header.Set("User-Agent", "Multiposter")
-	r.Header.Set("Origin", spec.origin)
-	r.Header.Set("Referer", spec.origin+"/")
+	r.Header.Set("Origin", page)
+	r.Header.Set("Referer", page+"/")
 	r.AddCookie(&http.Cookie{Name: spec.cookie, Value: a.Key})
 	r.AddCookie(&http.Cookie{Name: spec.csrf, Value: a.CSRF})
-	if a.Service == "threads" {
+	if a.Service == "threads" || a.Service == "instagram" && step != identify {
 		r.AddCookie(&http.Cookie{Name: "ds_user_id", Value: a.UID})
 	}
 	if a.Service == "x" {
@@ -80,6 +157,7 @@ func (c *Client) request(ctx context.Context, a account, step stage, path, conte
 		return social.Network
 	}
 	defer resp.Body.Close()
+	got.status = resp.StatusCode
 	const maxReply = 2 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))
 	if err != nil || len(data) > maxReply {
@@ -94,6 +172,8 @@ func (c *Client) request(ctx context.Context, a account, step stage, path, conte
 		json.Unmarshal(flags["message"], &info.Message)
 		json.Unmarshal(flags["error_type"], &info.ErrorType)
 		json.Unmarshal(flags["status"], &info.Status)
+		got.code = errorCode(flags, info.Message, info.ErrorType)
+		got.failed = info.Status == "fail"
 		for _, key := range []string{"challenge", "challenge_required", "checkpoint_url", "two_factor_required", "captcha_required"} {
 			if value := string(flags[key]); value != "" && value != "false" && value != "null" && value != "\"\"" {
 				return social.Challenge

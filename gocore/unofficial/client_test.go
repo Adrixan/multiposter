@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -46,7 +47,7 @@ func newTestClient(t *testing.T, s scenario) *Client {
 func photo(t *testing.T) ([]byte, string) {
 	t.Helper()
 	var b bytes.Buffer
-	if err := jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 20, 30)), nil); err != nil {
+	if err := jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 24, 30)), nil); err != nil {
 		t.Fatal(err)
 	}
 	return b.Bytes(), socialtest.File(t, b.Bytes())
@@ -83,6 +84,8 @@ func TestInstagramAlone(t *testing.T) {
 	s.key = "instagram-123"
 	exercise(t, s)
 }
+func init() { settle, pinPause = 0, 0 }
+
 func exercise(t *testing.T, s scenario) {
 	t.Helper()
 
@@ -94,7 +97,7 @@ func exercise(t *testing.T, s scenario) {
 		{"success", nil, 1}, {"expired", social.SignedOut, 0}, {"challenge", social.Challenge, 0},
 		{"conflicting", social.UploadFailed, 0}, {"factor", social.Challenge, 0},
 		{"upload", social.UploadFailed, 0}, {"missing", social.UploadFailed, 0}, {"redirect", social.UploadFailed, 0},
-		{"lost", social.Network, 1}, {"malformed", social.Network, 1}, {"limit", social.CaptionTooLong, 0},
+		{"refused", social.Rejected, 1}, {"outage", social.Network, 1}, {"lost", social.Network, 1}, {"malformed", social.Network, 1}, {"limit", social.CaptionTooLong, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -111,11 +114,20 @@ func exercise(t *testing.T, s scenario) {
 				w := httptest.NewRecorder()
 				path := r.URL.Path
 				host := "i.instagram.com"
+				if path == s.finalPath {
+					host = "www.instagram.com"
+				}
 				if s.service == "threads" {
 					host = "www.threads.com"
+				}
+				if path != s.identifyPath {
+					app := map[string]string{"threads": "238260118697367", "instagram": "936619743392459"}[s.service]
+					if r.Header.Get("X-IG-App-ID") != app || r.Header.Get("Origin") != "https://www."+s.service+".com" {
+						t.Fatal("not the web client")
+					}
 					uid, e := r.Cookie("ds_user_id")
 					if e != nil || uid.Value != "123" || r.Header.Get("Authorization") != "" {
-						t.Fatal("threads identity")
+						t.Fatal("web identity")
 					}
 				}
 				if r.URL.Host != host || r.Header.Get("X-CSRFToken") != "csrf" {
@@ -146,12 +158,12 @@ func exercise(t *testing.T, s scenario) {
 						if json.Unmarshal([]byte(r.Header.Get("X-Instagram-Rupload-Params")), &params) != nil {
 							t.Fatal("params")
 						}
-						if s.service == "threads" && (params["is_threads"] != "1" || params["upload_media_width"] != float64(20)) {
+						if s.service == "threads" && (params["is_threads"] != "1" || params["upload_media_width"] != float64(24)) {
 							t.Fatal("threads params")
 						}
 						uploadID, _ = params["upload_id"].(string)
 						raw, e := io.ReadAll(r.Body)
-						if e != nil || !bytes.Equal(raw, img) || uploadID == "" || r.Header.Get("X-Entity-Type") != "image/jpeg" {
+						if e != nil || !bytes.Equal(raw, img) || uploadID == "" || r.Header.Get("X-Entity-Type") != "image/jpeg" || r.Header.Get("X-Entity-Name") != "fb_uploader_"+uploadID {
 							t.Fatal("photo")
 						}
 						if tc.name == "conflicting" {
@@ -169,9 +181,15 @@ func exercise(t *testing.T, s scenario) {
 					if tc.name == "lost" {
 						return nil, context.DeadlineExceeded
 					}
-					if tc.name == "malformed" {
+					switch tc.name {
+					case "malformed":
 						fmt.Fprint(w, "{}")
-					} else {
+					case "refused":
+						w.WriteHeader(400)
+						fmt.Fprint(w, `{"message":"feedback_required","status":"fail"}`)
+					case "outage":
+						w.WriteHeader(502)
+					default:
 						fmt.Fprint(w, s.success)
 					}
 				default:
@@ -191,8 +209,13 @@ func exercise(t *testing.T, s scenario) {
 			if tc.name == "limit" {
 				text = strings.Repeat("a", s.limit+1)
 			}
-			if err = c.SendPhoto(ctx, s.key, path, text); err != tc.want || posts != tc.posts || uploads > 1 {
+			if err = c.SendPhoto(ctx, s.key, path, text); !errors.Is(err, tc.want) || posts != tc.posts || uploads > 1 {
 				t.Fatalf("err %v, posts %d uploads %d", err, posts, uploads)
+			}
+			details := map[string]string{"refused": "publish 400 feedback_required", "outage": "publish 502", "lost": "publish no_answer",
+				"malformed": "publish no_post", "upload": "upload 500", "expired": "upload 401", "missing": "upload no_id"}
+			if want, ok := details[tc.name]; ok && social.Detail(err.Error()) != want {
+				t.Fatalf("detail %q, want %q", err, want)
 			}
 			if err = c.Remove(s.key); err != nil {
 				t.Fatal(err)
@@ -212,17 +235,17 @@ func verifyPost(t *testing.T, r *http.Request, s scenario, id string) {
 		}
 		return
 	}
-	var p object
-	if json.Unmarshal([]byte(strings.TrimPrefix(r.FormValue("signed_body"), "SIGNATURE.")), &p) != nil || p["caption"] != caption || p["upload_id"] != id {
+	if r.FormValue("caption") != caption || r.FormValue("upload_id") != id || r.FormValue("media_share_flow") != "creation_flow" || r.FormValue("jazoest") != "2430" {
 		t.Fatal("wrong caption or image")
 	}
+	p := r.PostForm
 	if s.choice == alone {
-		if p["share_to_facebook"] != nil || p["share_to_fb_destination_id"] != nil {
+		if p.Has("share_to_facebook") || p.Has("share_to_fb_destination_id") {
 			t.Fatal("unexpected co-post")
 		}
 		return
 	}
-	if p["share_to_fb_destination_id"] != "456" || p["share_to_fb_destination_type"] != "USER" || p["share_to_facebook"] != "1" {
+	if p.Get("share_to_fb_destination_id") != "456" || p.Get("share_to_fb_destination_type") != "USER" || p.Get("share_to_facebook") != "1" {
 		t.Fatal("co-post missing")
 	}
 }

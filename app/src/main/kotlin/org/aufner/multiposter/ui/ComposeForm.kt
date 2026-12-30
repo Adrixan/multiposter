@@ -50,8 +50,14 @@ internal class ComposeFormActions(
     val picker: PickerActions,
     val lists: RecipientListActions,
     val onRetryNetwork: (Network) -> Unit,
-    val onRetryTarget: (String) -> Unit,
+    val failed: FailedPostActions,
     val onSettings: () -> Unit,
+)
+
+internal class FailedPostActions(
+    val onRetry: (TargetUiState) -> Unit,
+    /** Finish the post in the app of its service. */
+    val onHandOver: (TargetUiState) -> Unit,
 )
 
 internal class PickerActions(
@@ -163,7 +169,7 @@ private fun LazyListScope.targetSections(
         items(section.rows, key = { it.target.key }, contentType = { "row" }) { row ->
             val key = row.target.key
             if (state.isLocked) {
-                RunRow(row, section.showNetwork, canRetry = !state.isSending) { actions.onRetryTarget(key) }
+                RunRow(row, section.showNetwork, isRunning = state.isSending, actions.failed)
             } else {
                 PickerRow(
                     row = row,

@@ -23,6 +23,8 @@ const (
 	bucket  = "https://pinterest-media-upload.s3-accelerate.amazonaws.com/"
 )
 
+var pinPause = 2 * time.Second
+
 type pinterestReply struct {
 	Response struct {
 		Data   json.RawMessage
@@ -59,10 +61,19 @@ func (c *Client) pinResource(ctx context.Context, a account, step stage, action,
 		if strings.Contains(strings.ToLower(msg), "login") || strings.Contains(strings.ToLower(msg), "unauthenticated") {
 			return "", social.SignedOut
 		}
-		return "", step.failure()
+		var code struct {
+			API  json.Number `json:"api_error_code"`
+			Code json.Number
+		}
+		json.Unmarshal(result.Error, &code)
+		reason := step.failure()
+		if step == publish {
+			reason = social.Rejected
+		}
+		return "", social.Explain(reason, step.String(), "200", code.API.String(), code.Code.String())
 	}
 	if result.Status != "" && result.Status != "success" || json.Unmarshal(result.Data, out) != nil {
-		return "", step.failure()
+		return "", social.Explain(step.failure(), step.String(), "200", "unreadable")
 	}
 	if bookmarks := reply.Resource.Options.Bookmarks; len(bookmarks) > 0 {
 		return bookmarks[0], nil
@@ -116,36 +127,71 @@ func (c *Client) boards(ctx context.Context, a account) (string, []social.Group,
 }
 
 type ticket struct {
-	ID        json.Number       `json:"upload_id"`
-	URL       string            `json:"upload_url"`
-	Fields    map[string]string `json:"upload_parameters"`
-	Alternate map[string]string `json:"s3_upload_data"`
+	ID        json.Number `json:"upload_id"`
+	URL       string      `json:"upload_url"`
+	Fields    formFields  `json:"upload_parameters"`
+	Alternate formFields  `json:"s3_upload_data"`
+}
+
+// formFields accepts numbers and flags too: Pinterest does not promise strings.
+type formFields map[string]string
+
+func (f *formFields) UnmarshalJSON(raw []byte) error {
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return err
+	}
+	*f = make(formFields, len(values))
+	for k, v := range values {
+		text := string(v)
+		if text == "null" {
+			continue
+		}
+		if strings.HasPrefix(text, `"`) && json.Unmarshal(v, &text) != nil {
+			return social.UploadFailed
+		}
+		(*f)[k] = text
+	}
+	return nil
+}
+
+var bucketHost = regexp.MustCompile(`^pinterest-media-upload(\.[a-z0-9-]{1,40}){1,4}\.amazonaws\.com$`)
+
+// storage returns the address for the photo. Only Pinterest's own upload bucket qualifies.
+func (t ticket) storage() (string, bool) {
+	if t.URL == "" {
+		return bucket, true
+	}
+	u, err := url.Parse(t.URL)
+	ok := err == nil && u.Scheme == "https" && u.User == nil && bucketHost.MatchString(u.Host)
+	return t.URL, ok
 }
 
 func (c *Client) pin(ctx context.Context, a account, img []byte, text string) error {
 	register := object{"url": "/v3/media/uploads/register/batch/", "data": object{"media_info_list": encode([]object{{"id": uuid.NewString(), "media_type": "image-story-pin"}})}}
-	var entries map[string]ticket
+	var entries map[string]json.RawMessage
 	if _, err := c.pinResource(ctx, a, upload, "ApiResource/create", pinTool, register, &entries); err != nil {
 		return err
 	}
-	if len(entries) != 1 {
-		return social.UploadFailed
-	}
 	var t ticket
 	for _, entry := range entries {
-		t = entry
+		var found ticket
+		if json.Unmarshal(entry, &found) != nil {
+			continue
+		}
+		if len(found.Fields) == 0 {
+			found.Fields = found.Alternate
+		}
+		if found.Fields["key"] != "" {
+			t = found
+		}
 	}
 	id := t.ID.String()
-	if !numbers.MatchString(id) || t.URL != "" && t.URL != bucket {
-		return social.UploadFailed
+	address, ok := t.storage()
+	if !numbers.MatchString(id) || !ok {
+		return social.Explain(social.UploadFailed, "upload", "no_ticket")
 	}
-	if len(t.Fields) == 0 {
-		t.Fields = t.Alternate
-	}
-	if t.Fields["key"] == "" {
-		return social.UploadFailed
-	}
-	if err := c.putPhoto(ctx, t.Fields, img); err != nil {
+	if err := c.putPhoto(ctx, address, t.Fields, img); err != nil {
 		return err
 	}
 	sig, err := c.signature(ctx, a, id)
@@ -159,7 +205,7 @@ func (c *Client) pin(ctx context.Context, a account, img []byte, text string) er
 		return err
 	}
 	if !numbers.MatchString(pin.ID.String()) {
-		return social.Network
+		return social.Explain(social.Network, "publish", "no_pin")
 	}
 	return nil
 }
@@ -191,57 +237,56 @@ func photoForm(fields map[string]string, fileField string, img []byte) (string, 
 }
 
 // Separate origin. Neither cookies nor the account CSRF value belong on this request.
-func (c *Client) putPhoto(ctx context.Context, fields map[string]string, img []byte) error {
+func (c *Client) putPhoto(ctx context.Context, address string, fields map[string]string, img []byte) error {
 	content, data, err := photoForm(fields, "file", img)
 	if err != nil {
 		return err
 	}
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, bucket, bytes.NewReader(data))
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(data))
 	if err != nil {
 		return social.UploadFailed
 	}
 	r.GetBody = nil
 	r.Header.Set("Content-Type", content)
+	r.Header.Set("User-Agent", "Multiposter")
 	r.Header.Set("Origin", services["pinterest"].origin)
 	r.Header.Set("Referer", services["pinterest"].origin+"/")
 	resp, err := c.rt.RoundTrip(r)
 	if err != nil {
-		return social.UploadFailed
+		return social.Explain(social.UploadFailed, "storage", "no_answer")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 && resp.StatusCode != 201 && resp.StatusCode != 204 {
-		return social.UploadFailed
+		return social.Explain(social.UploadFailed, "storage", strconv.Itoa(resp.StatusCode))
 	}
 	return nil
 }
+
+// signature waits until Pinterest has processed the photo. Until then the reply has no signature and any
+// of several states, such as "registered". Only a definite failure ends the wait early.
 func (c *Client) signature(ctx context.Context, a account, id string) (string, error) {
-	for poll := 0; poll < 12; poll++ {
+	status := "waiting"
+	for poll := 0; poll < 30; poll++ {
 		var data map[string]json.RawMessage
 		if _, err := c.pinResource(ctx, a, upload, "VIPResource/get", pinTool, object{"upload_ids": []string{id}}, &data); err != nil {
 			return "", err
 		}
 		if nested, ok := data[id]; ok {
 			data = nil
-			if json.Unmarshal(nested, &data) != nil {
-				return "", social.UploadFailed
-			}
+			json.Unmarshal(nested, &data)
 		}
-		var status, sig string
-		json.Unmarshal(data["status"], &status)
+		var state, sig string
+		json.Unmarshal(data["status"], &state)
 		json.Unmarshal(data["signature"], &sig)
-		switch status {
-		case "", "succeeded", "success":
-			if social.Credential(sig) {
-				return sig, nil
-			}
-			return "", social.UploadFailed
-		case "pending", "processing", "in_progress":
-			if social.Pause(ctx, 2*time.Second) != nil {
-				return "", social.UploadFailed
-			}
-		default:
-			return "", social.UploadFailed
+		if social.Credential(sig) {
+			return sig, nil
+		}
+		if state != "" {
+			status = state
+		}
+		if status == "failed" || status == "error" || social.Pause(ctx, pinPause) != nil {
+			break
 		}
 	}
-	return "", social.UploadFailed
+	return "", social.Explain(social.UploadFailed, "processing", status)
 }

@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/Adrixan/multiposter/gocore/social"
@@ -10,6 +9,9 @@ import (
 
 // SocialFailure returns the stable reason from a social client exception, or "".
 func SocialFailure(message string) string { return social.Token(message) }
+
+// SocialDetail returns the short error code of a social client exception, or "".
+func SocialDetail(message string) string { return social.Detail(message) }
 
 type socialAPI interface {
 	Linked() (bool, error)
@@ -21,11 +23,7 @@ func socialRun(r *runner, d time.Duration, fn func(context.Context) error) error
 	err := r.run(d, fn)
 	// runner adds an explanatory deadline prefix. Keep only the typed reason
 	// at the mobile boundary, including local unlink failures on a deadline.
-	var failure social.Failure
-	if errors.As(err, &failure) {
-		return failure
-	}
-	return err
+	return social.Typed(err)
 }
 
 func socialValue[T any](r *runner, d time.Duration, fn func(context.Context) (T, error)) (T, error) {

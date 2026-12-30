@@ -128,18 +128,27 @@ For X, Threads, Pinterest and Instagram, Multiposter uses Go ports of the photo 
 **Einstellungen › Open-Source-Lizenzen**. No external runtime, no password in the app, no challenge handling, no automatic resubmission.
 Each service has its own private account file. Only a selected destination receives the JPEG and text.
 The store never puts session values in list keys. Removing a destination only deletes local access.
-- Instagram follows instagrapi’s current-user, photo upload and configure calls. If the account has a linked
+- Instagram photos go through the requests of its website (open-instagram-api, Matte), because the session comes from
+  there. With such a session the phone app's address took the upload but refused the post. Photos outside 3:4 to 1.91:1 get white bars
+  (`frame.go`). The account check and the linked Facebook profile follow instagrapi. If the account has a linked
   Facebook profile, the user chooses between Instagram alone and both. The profile ID changes the target key and the
   Send bar warns about the wider audience. Instagram confirms its own post only.
 - Threads follows threads-api-python. The session prefix holds the numeric account ID.
   First contact happens at upload. Only the image feed endpoint can publish.
 - Pinterest follows py3pin. The app lists the account's own boards. The board ID identifies the target. Only the fixed Pinterest upload
   bucket receives a separate multipart request, without login cookies. A positive storage response
-  and a matching processing signature must precede Pin creation.
+  and a matching processing signature must precede Pin creation. The app asks for that signature for up to a minute.
 - X follows gobird with a bundled CreateTweet query ID (reviewed 2026-12-29). The account check needs the versioned
   address `/i/api/1.1/…`; without the version X answers 404 to everybody. Its upload origin is fixed. The app checks the media
   ID after FINALIZE and checks the published photo ID in the reply. An absent photo is uncertain.
   Error 226 ends the attempt. The original gobird fallback at that point would send only text.
+  X's own web client also sends a computed signature (`x-client-transaction-id`) against automation. Without it X can
+  answer 404. The app does not imitate it.
+- A failed request carries a short code made of step, HTTP status and error name (`social.Explain`). The app shows it.
+  Free text from a service never gets that far. A 4xx answer to the publication is a refusal; a 5xx answer, a lost reply
+  or an unreadable one stays unclear.
+- After a refusal the user can hand photo and text to the service's own app (`ui/HandOver.kt`) and publish there. This is
+  not offered for an unclear result, which could appear twice.
 - An expired session or a challenge stops the request. A lost or ambiguous publication reply requires
   checking the destination before a manual retry. A failed upload can leave temporary media on the service.
   See [linking instructions](../README.md#unofficial-photo-targets).

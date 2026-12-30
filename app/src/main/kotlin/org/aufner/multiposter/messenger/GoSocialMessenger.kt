@@ -6,6 +6,7 @@ import org.aufner.multiposter.R
 import org.aufner.multiposter.domain.ChatTarget
 import org.aufner.multiposter.domain.Messenger
 import org.aufner.multiposter.domain.SendOutcome
+import org.aufner.multiposter.domain.photoNetworks
 import java.io.File
 
 enum class SocialError(
@@ -40,6 +41,8 @@ internal fun socialError(token: String): SocialError =
 
 class SocialException(
     val kind: SocialError,
+    /** Step and answer of the service, such as "publish 404"; made of codes only, never of a message. */
+    val detail: String = "",
 ) : Exception("Social operation failed")
 
 class GoSocialMessenger(
@@ -67,8 +70,15 @@ class GoSocialMessenger(
         } catch (failure: SocialException) {
             val kind = failure.kind
             val noAnswer = kind == SocialError.NETWORK || kind == SocialError.TIMEOUT
+            val reason =
+                when {
+                    noAnswer -> R.string.social_uncertain
+                    kind == SocialError.REJECTED && network in photoNetworks -> R.string.photo_refused
+                    else -> kind.messageRes
+                }
+            val code = if (failure.detail.isEmpty()) "" else "\n${message(R.string.social_detail)} ${failure.detail}"
             SendOutcome.Failed(
-                message(if (noAnswer) R.string.social_uncertain else kind.messageRes),
+                message(reason) + code,
                 uncertain = noAnswer || kind == SocialError.UNKNOWN,
             )
         } catch (_: Exception) {

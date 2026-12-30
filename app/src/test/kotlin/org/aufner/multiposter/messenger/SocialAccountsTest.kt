@@ -64,6 +64,17 @@ class SocialAccountsTest {
         }
 
     @Test
+    fun aRefusedPhotoNamesTheErrorCodeAndIsNotUnclear() =
+        runTest(main.dispatcher) {
+            fake.failure = SocialError.REJECTED
+            fake.detail = "publish 404"
+            val account = accounts.photos.getValue(Network.X)
+            val messenger = GoSocialMessenger(account) { if (it == R.string.photo_refused) "refused" else "code" }
+            val result = messenger.sendPhoto(ChatTarget(Network.X, "1", "sample"), File("photo"), "text")
+            assertEquals(SendOutcome.Failed("refused\ncode publish 404", uncertain = false), result)
+        }
+
+    @Test
     fun profilesAndGroupsPreserveKeysAndAreSendable() =
         runTest(main.dispatcher) {
             for (account in listOf(accounts.bluesky, accounts.mastodon, accounts.discord, accounts.wordpress)) {

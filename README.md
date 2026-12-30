@@ -91,6 +91,9 @@ The automated tests use simulated servers only. Any service can change or refuse
 For a **Facebook copy**, first link your personal Facebook profile in Instagram. Check Facebook separately after
 posting. Multiposter can only confirm the Instagram post.
 
+**If a post is refused**, the app shows an error code and the button **Mit der App von … posten**. It opens the app of the
+service with your photo and text, and you publish there yourself. X may refuse automatic posts in general.
+
 When a session ends or a security check appears, sign in again. Removing a target here deletes only its local
 session. Revoke it at the service too. Check your profile before retrying an uncertain send.
 

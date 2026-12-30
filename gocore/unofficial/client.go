@@ -268,7 +268,13 @@ func (c *Client) SendPhoto(ctx context.Context, id, path, text string) error {
 		return c.xPhoto(ctx, a, b, text)
 	case "pinterest":
 		return c.pin(ctx, a, b, text)
-	case "instagram", "threads":
+	case "instagram":
+		framed, width, height, err := frame(b, cfg.Width, cfg.Height)
+		if err != nil {
+			return err
+		}
+		return c.meta(ctx, a, framed, text, width, height)
+	case "threads":
 		return c.meta(ctx, a, b, text, cfg.Width, cfg.Height)
 	}
 	return social.BadInput

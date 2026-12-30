@@ -19,9 +19,10 @@ fun socialAccounts(root: File): SocialAccounts =
 
 private inline fun <T> guarded(block: () -> T): T =
     runCatching(block).getOrElse { failure ->
-        // gomobile exposes only Exception. Discard its message and cause at this boundary.
+        // gomobile exposes only Exception. Keep only its reason and error code at this boundary.
         if (failure !is Exception || failure is CancellationException) throw failure
-        throw SocialException(socialError(Bridge.socialFailure(failure.message.orEmpty())))
+        val message = failure.message.orEmpty()
+        throw SocialException(socialError(Bridge.socialFailure(message)), Bridge.socialDetail(message))
     }
 
 private open class GoSocialClient(

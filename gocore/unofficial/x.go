@@ -83,7 +83,7 @@ func (c *Client) xPhoto(ctx context.Context, a account, img []byte, text string)
 			return c.createPost(ctx, a, id, text)
 		}
 		if result.Progress.State != "pending" && result.Progress.State != "in_progress" {
-			return social.UploadFailed
+			return social.Explain(social.UploadFailed, "processing", result.Progress.State)
 		}
 		delay := max(1, result.Progress.Seconds)
 		if delay > 30 || social.Pause(ctx, time.Duration(delay)*time.Second) != nil {
@@ -127,7 +127,7 @@ func (c *Client) createPost(ctx context.Context, a account, id, text string) err
 	post := response.Data.Created.Results.Result
 	media := post.Legacy.Entities.Media
 	if !numbers.MatchString(post.ID) || len(media) != 1 || media[0].Type != "photo" || media[0].Key != id {
-		return social.Network
+		return social.Explain(social.Network, "publish", "no_photo")
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package unofficial
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/Adrixan/multiposter/gocore/social"
 	"github.com/Adrixan/multiposter/gocore/social/socialtest"
@@ -20,6 +21,7 @@ func TestX(t *testing.T) {
 	}{
 		{"success", nil, 1}, {"expired", social.SignedOut, 0}, {"challenge", social.Challenge, 0}, {"upload", social.UploadFailed, 0},
 		{"append", social.UploadFailed, 0}, {"missing", social.UploadFailed, 0}, {"lost", social.Network, 1}, {"noPhoto", social.Network, 1}, {"blocked", social.Challenge, 1},
+		{"unsigned", social.Rejected, 1}, {"limit", social.Network, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestClient(t, scenario{service: "x"})
@@ -98,6 +100,10 @@ func TestX(t *testing.T) {
 						return nil, context.DeadlineExceeded
 					case "blocked":
 						fmt.Fprint(w, `{"errors":[{"extensions":{"code":"226"}}]}`)
+					case "unsigned":
+						w.WriteHeader(404)
+					case "limit":
+						fmt.Fprint(w, `{"errors":[{"message":"Sentence with a name","code":344}],"data":{}}`)
 					case "noPhoto":
 						fmt.Fprint(w, `{"data":{"create_tweet":{"tweet_results":{"result":{"rest_id":"42"}}}}}`)
 					default:
@@ -114,8 +120,10 @@ func TestX(t *testing.T) {
 			if err := c.SendPhoto(ctx, "x-482", path, strings.Repeat("日", 141)); err != social.CaptionTooLong {
 				t.Fatal("X weights")
 			}
-			if err := c.SendPhoto(ctx, "x-482", path, caption); err != tc.want || posts != tc.posts {
+			if err := c.SendPhoto(ctx, "x-482", path, caption); !errors.Is(err, tc.want) || posts != tc.posts {
 				t.Fatalf("%v posts=%d", err, posts)
+			} else if want, ok := map[string]string{"unsigned": "publish 404", "limit": "publish 200 344", "blocked": "publish 200 226"}[tc.name]; ok && social.Detail(err.Error()) != want {
+				t.Fatalf("detail %v", err)
 			}
 		})
 	}

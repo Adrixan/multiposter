@@ -24,6 +24,7 @@ class FakeSocialClient :
     PhotoClient,
     WordPressClient {
     var failure: SocialError? = null
+    var detail = ""
     val calls = mutableListOf<String>()
     var closes = 0
     var authorize = "https://example.org/oauth/authorize"
@@ -45,7 +46,7 @@ class FakeSocialClient :
 
     private fun record(call: String) {
         calls += call
-        failure?.let { throw SocialException(it) }
+        failure?.let { throw SocialException(it, detail) }
     }
 
     override fun linked(): Boolean {

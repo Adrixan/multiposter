@@ -2,6 +2,7 @@ package org.aufner.multiposter.ui
 
 import android.app.Activity
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -192,7 +193,8 @@ private fun ComposeContent(
     onSettings: () -> Unit,
     onRetry: (Set<String>) -> Unit,
 ) {
-    val settingsStore = SettingsStoreProvider.get(LocalContext.current)
+    val context = LocalContext.current
+    val settingsStore = SettingsStoreProvider.get(context)
     val scope = rememberCoroutineScope()
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
     var showManageSheet by rememberSaveable { mutableStateOf(false) }
@@ -218,7 +220,18 @@ private fun ComposeContent(
                         onManage = { showManageSheet = true },
                     ),
                 onRetryNetwork = viewModel::retryGroups,
-                onRetryTarget = { onRetry(setOf(it)) },
+                failed =
+                    FailedPostActions(
+                        onRetry = { onRetry(setOf(it.target.key)) },
+                        onHandOver = { row ->
+                            scope.launch {
+                                val photo = viewModel.preparedFile
+                                if (photo == null || !context.handOver(row.target.network, photo, state.caption)) {
+                                    Toast.makeText(context, R.string.hand_over_failed, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                    ),
                 onSettings = onSettings,
             ),
         padding = padding,
