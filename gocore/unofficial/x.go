@@ -97,6 +97,50 @@ func (c *Client) xPhoto(ctx context.Context, a account, img []byte, text string)
 	return social.UploadFailed
 }
 
+// X moved photos out of legacy into media_entities2. Only the created post
+// (possibly inside TweetWithVisibilityResults) can confirm our upload.
+type xAttachment struct {
+	Type string
+	ID   string `json:"id_str"`
+	Key  string `json:"media_key"`
+}
+
+type xEntities struct {
+	Media []xAttachment
+}
+
+type xPost struct {
+	ID     string        `json:"rest_id"`
+	Media  []xAttachment `json:"media_entities2"`
+	Legacy struct {
+		Extended xEntities `json:"extended_entities"`
+		Entities xEntities
+	}
+}
+
+func (post xPost) confirm(id string) error {
+	if !numbers.MatchString(post.ID) {
+		return social.Explain(social.Network, "publish", "no_post")
+	}
+	confirmed := false
+	for _, media := range [][]xAttachment{post.Media, post.Legacy.Extended.Media, post.Legacy.Entities.Media} {
+		if len(media) == 0 {
+			continue
+		}
+		// A photo media_key uses the 3_ prefix. Conflicting IDs must stay uncertain.
+		photo := media[0]
+		if len(media) != 1 || photo.Type != "photo" || photo.ID != "" && photo.ID != id ||
+			photo.Key != "" && photo.Key != "3_"+id {
+			return social.Explain(social.Network, "publish", "photo_mismatch")
+		}
+		confirmed = confirmed || photo.ID == id || photo.Key == "3_"+id
+	}
+	if !confirmed {
+		return social.Explain(social.Network, "publish", "no_photo")
+	}
+	return nil
+}
+
 func (c *Client) createPost(ctx context.Context, a account, id, text string) error {
 	vars := object{"tweet_text": text, "dark_request": false, "media": object{"media_entities": []object{{"media_id": id}}, "possibly_sensitive": false}, "semantic_annotation_ids": []string{}}
 	payload := object{"variables": vars, "queryId": createID, "features": createFeatures}
@@ -105,15 +149,9 @@ func (c *Client) createPost(ctx context.Context, a account, id, text string) err
 			Created struct {
 				Results struct {
 					Result struct {
-						ID     string `json:"rest_id"`
-						Legacy struct {
-							Entities struct {
-								Media []struct {
-									Type string
-									Key  string `json:"id_str"`
-								}
-							} `json:"extended_entities"`
-						}
+						xPost
+						Kind  string `json:"__typename"`
+						Tweet *xPost
 					}
 				} `json:"tweet_results"`
 			} `json:"create_tweet"`
@@ -124,12 +162,11 @@ func (c *Client) createPost(ctx context.Context, a account, id, text string) err
 	if err := c.request(ctx, a, publish, createPath, "application/json", []byte(encode(payload)), h, &response); err != nil {
 		return err
 	}
-	post := response.Data.Created.Results.Result
-	media := post.Legacy.Entities.Media
-	if !numbers.MatchString(post.ID) || len(media) != 1 || media[0].Type != "photo" || media[0].Key != id {
-		return social.Explain(social.Network, "publish", "no_photo")
+	result := response.Data.Created.Results.Result
+	if result.Kind == "TweetWithVisibilityResults" && result.Tweet != nil {
+		return result.Tweet.confirm(id)
 	}
-	return nil
+	return result.xPost.confirm(id)
 }
 
 func xError(data []byte, step stage) error {

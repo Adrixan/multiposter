@@ -95,7 +95,7 @@ func exercise(t *testing.T, s scenario) {
 		posts int
 	}{
 		{"success", nil, 1}, {"expired", social.SignedOut, 0}, {"challenge", social.Challenge, 0},
-		{"conflicting", social.UploadFailed, 0}, {"factor", social.Challenge, 0},
+		{"conflicting", social.UploadFailed, 0}, {"checkpoint", social.Challenge, 1}, {"factor", social.Challenge, 0},
 		{"upload", social.UploadFailed, 0}, {"missing", social.UploadFailed, 0}, {"redirect", social.UploadFailed, 0},
 		{"refused", social.Rejected, 1}, {"outage", social.Network, 1}, {"lost", social.Network, 1}, {"malformed", social.Network, 1}, {"limit", social.CaptionTooLong, 0},
 	} {
@@ -119,6 +119,14 @@ func exercise(t *testing.T, s scenario) {
 				}
 				if s.service == "threads" {
 					host = "www.threads.com"
+				}
+				if strings.Contains(s.session, "; mid=") {
+					for k, v := range map[string]string{"mid": "visit", "ig_did": "device"} {
+						cookie, e := r.Cookie(k)
+						if e != nil || cookie.Value != v {
+							t.Fatal("missing Instagram device cookie")
+						}
+					}
 				}
 				if path != s.identifyPath {
 					app := map[string]string{"threads": "238260118697367", "instagram": "936619743392459"}[s.service]
@@ -182,6 +190,9 @@ func exercise(t *testing.T, s scenario) {
 						return nil, context.DeadlineExceeded
 					}
 					switch tc.name {
+					case "checkpoint":
+						w.WriteHeader(400)
+						fmt.Fprint(w, `{"status":"fail","message":"challenge_required","checkpoint_url":"/challenge/private"}`)
 					case "malformed":
 						fmt.Fprint(w, "{}")
 					case "refused":
@@ -212,7 +223,7 @@ func exercise(t *testing.T, s scenario) {
 			if err = c.SendPhoto(ctx, s.key, path, text); !errors.Is(err, tc.want) || posts != tc.posts || uploads > 1 {
 				t.Fatalf("err %v, posts %d uploads %d", err, posts, uploads)
 			}
-			details := map[string]string{"refused": "publish 400 feedback_required", "outage": "publish 502", "lost": "publish no_answer",
+			details := map[string]string{"checkpoint": "publish 400 challenge_required", "refused": "publish 400 feedback_required", "outage": "publish 502", "lost": "publish no_answer",
 				"malformed": "publish no_post", "upload": "upload 500", "expired": "upload 401", "missing": "upload no_id"}
 			if want, ok := details[tc.name]; ok && social.Detail(err.Error()) != want {
 				t.Fatalf("detail %q, want %q", err, want)
@@ -247,6 +258,34 @@ func verifyPost(t *testing.T, r *http.Request, s scenario, id string) {
 	}
 	if p.Get("share_to_fb_destination_id") != "456" || p.Get("share_to_fb_destination_type") != "USER" || p.Get("share_to_facebook") != "1" {
 		t.Fatal("co-post missing")
+	}
+}
+
+func TestInstagramWebSession(t *testing.T) {
+	// The sign-in page can supply device cookies. Losing them makes the next request look like a different visit.
+	s := instagram
+	s.session += "; mid=visit; ig_did=device"
+	s.choice, s.key = alone, "instagram-123"
+	exercise(t, s)
+}
+
+func TestInstagramDeviceCookiesAreScoped(t *testing.T) {
+	for _, service := range []string{"instagram", "threads", "x", "pinterest"} {
+		c := newTestClient(t, scenario{service: service})
+		for _, name := range []string{"mid", "ig_did"} {
+			s := metaSession + "; " + name + "=one"
+			if service == "x" {
+				s = "auth_token=fake; ct0=csrf; " + name + "=one"
+			} else if service == "pinterest" {
+				s = "_pinterest_sess=fake; csrftoken=csrf; " + name + "=one"
+			}
+			if _, err := c.parse(s); (err == nil) != (service == "instagram") {
+				t.Fatal("wrong cookie scope", service, name)
+			}
+			if _, err := c.parse(s + "; " + name + "=two"); err != social.BadInput {
+				t.Fatal("duplicate device cookie")
+			}
+		}
 	}
 }
 

@@ -139,6 +139,14 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 	r.Header.Set("Referer", page+"/")
 	r.AddCookie(&http.Cookie{Name: spec.cookie, Value: a.Key})
 	r.AddCookie(&http.Cookie{Name: spec.csrf, Value: a.CSRF})
+	if a.Service == "instagram" {
+		if a.MID != "" {
+			r.AddCookie(&http.Cookie{Name: "mid", Value: a.MID})
+		}
+		if a.IGDevice != "" {
+			r.AddCookie(&http.Cookie{Name: "ig_did", Value: a.IGDevice})
+		}
+	}
 	if a.Service == "threads" || a.Service == "instagram" && step != identify {
 		r.AddCookie(&http.Cookie{Name: "ds_user_id", Value: a.UID})
 	}

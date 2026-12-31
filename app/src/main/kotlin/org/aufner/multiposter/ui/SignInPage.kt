@@ -77,7 +77,7 @@ internal fun SignInPage(
     val status = remember { PageStatus().apply { host = start.toUri().host.orEmpty() } }
     var web by remember { mutableStateOf<WebView?>(null) }
     BackHandler { web?.takeIf { it.canGoBack() }?.goBack() ?: model.closePage() }
-    LaunchedEffect(network) { model.awaitSession(network) }
+    LaunchedEffect(network) { model.awaitSession(network) { web?.url } }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -198,13 +198,16 @@ private fun WebView.forgetAccount(
     }
 }
 
-private suspend fun SocialLinkViewModel.awaitSession(network: Network) {
-    val address = signInPage(network) ?: return
+private suspend fun SocialLinkViewModel.awaitSession(
+    network: Network,
+    currentPage: () -> String?,
+) {
+    if (signInPage(network) == null) return
     var last: String? = null
     var unchanged = 0
     while (unchanged < STABLE_POLLS) {
         delay(POLL_MILLIS)
-        val session = sessionFrom(network, CookieManager.getInstance().getCookie(address))
+        val session = finishedSession(network, currentPage()) { CookieManager.getInstance().getCookie(it) }
         unchanged = if (session != null && session == last) unchanged + 1 else 0
         last = session
     }

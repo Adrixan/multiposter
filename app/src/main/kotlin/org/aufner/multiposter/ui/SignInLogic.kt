@@ -41,6 +41,42 @@ internal fun sessionFrom(
     return if (finished) values.joinToString("; ") { (name, value) -> "$name=$value" } else null
 }
 
+// Instagram can set the session before a security check. Keep its page open until the user
+// reaches the feed or the post-login prompt. Cleanup still detects any session via sessionFrom.
+private const val INSTAGRAM_WEB = "https://www.instagram.com"
+private const val INSTAGRAM_UPLOAD = "https://i.instagram.com/"
+
+internal fun finishedSession(
+    network: Network,
+    page: String?,
+    cookiesOf: (String) -> String?,
+): String? {
+    val session = sessionFrom(network, signInPage(network)?.let(cookiesOf))
+    if (session == null || network != Network.INSTAGRAM) return session
+    val location = page?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
+    return if (location == INSTAGRAM_WEB || location == "$INSTAGRAM_WEB/accounts/onetap") {
+        instagramSession(session, cookiesOf("$INSTAGRAM_WEB/"), cookiesOf(INSTAGRAM_UPLOAD))
+    } else {
+        null
+    }
+}
+
+// Retain only device cookies the WebView would send to both the upload and publication hosts.
+private fun instagramSession(
+    session: String,
+    web: String?,
+    upload: String?,
+): String {
+    val site = web.orEmpty().split(';').map(String::trim)
+    val shared = upload.orEmpty().split(';').map(String::trim)
+    val device =
+        listOf("mid", "ig_did").mapNotNull { name ->
+            val pair = site.singleOrNull { it.startsWith("$name=") }
+            pair?.takeIf { it in shared && it.substringAfter('=').isNotBlank() }
+        }
+    return (listOf(session) + device).joinToString("; ")
+}
+
 /** Why the service's page does not show. */
 internal enum class PageProblem(
     @param:StringRes val messageRes: Int,
