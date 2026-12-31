@@ -22,6 +22,9 @@ func TestX(t *testing.T) {
 		{"success", nil, 1}, {"expired", social.SignedOut, 0}, {"challenge", social.Challenge, 0}, {"upload", social.UploadFailed, 0},
 		{"append", social.UploadFailed, 0}, {"missing", social.UploadFailed, 0}, {"lost", social.Network, 1}, {"noPhoto", social.Network, 1}, {"blocked", social.Challenge, 1},
 		{"unsigned", social.Rejected, 1}, {"limit", social.Network, 1},
+		{"current", nil, 1}, {"wrapped", nil, 1}, {"mediaKey", nil, 1}, {"regular", nil, 1},
+		{"conflict", social.Network, 1}, {"wrong", social.Network, 1}, {"video", social.Network, 1},
+		{"empty", social.Network, 1}, {"quoted", social.Network, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestClient(t, scenario{service: "x"})
@@ -104,6 +107,29 @@ func TestX(t *testing.T) {
 						w.WriteHeader(404)
 					case "limit":
 						fmt.Fprint(w, `{"errors":[{"message":"Sentence with a name","code":344}],"data":{}}`)
+					case "current", "wrapped", "mediaKey", "regular", "conflict", "wrong", "video", "empty", "quoted":
+						media := object{"type": "photo", "id_str": "999"}
+						tweet := object{"rest_id": "42", "media_entities2": []object{media}}
+						switch tc.name {
+						case "wrapped":
+							tweet = object{"__typename": "TweetWithVisibilityResults", "tweet": tweet}
+						case "mediaKey":
+							delete(media, "id_str")
+							media["media_key"] = "3_999"
+						case "regular":
+							tweet = object{"rest_id": "42", "legacy": object{"entities": object{"media": []object{media}}}}
+						case "conflict":
+							tweet["legacy"] = object{"extended_entities": object{"media": []object{{"type": "photo", "id_str": "555"}}}}
+						case "wrong":
+							media["id_str"] = "998"
+						case "video":
+							media["type"] = "video"
+						case "empty":
+							tweet = object{}
+						case "quoted":
+							tweet = object{"rest_id": "44", "quoted_tweet_results": object{"result": tweet}}
+						}
+						fmt.Fprint(w, encode(object{"data": object{"create_tweet": object{"tweet_results": object{"result": tweet}}}}))
 					case "noPhoto":
 						fmt.Fprint(w, `{"data":{"create_tweet":{"tweet_results":{"result":{"rest_id":"42"}}}}}`)
 					default:
@@ -122,7 +148,9 @@ func TestX(t *testing.T) {
 			}
 			if err := c.SendPhoto(ctx, "x-482", path, caption); !errors.Is(err, tc.want) || posts != tc.posts {
 				t.Fatalf("%v posts=%d", err, posts)
-			} else if want, ok := map[string]string{"unsigned": "publish 404", "limit": "publish 200 344", "blocked": "publish 200 226"}[tc.name]; ok && social.Detail(err.Error()) != want {
+			} else if want, ok := map[string]string{"unsigned": "publish 404", "limit": "publish 200 344", "blocked": "publish 200 226",
+				"conflict": "publish photo_mismatch", "wrong": "publish photo_mismatch", "video": "publish photo_mismatch",
+				"noPhoto": "publish no_photo", "quoted": "publish no_photo", "empty": "publish no_post"}[tc.name]; ok && social.Detail(err.Error()) != want {
 				t.Fatalf("detail %v", err)
 			}
 		})

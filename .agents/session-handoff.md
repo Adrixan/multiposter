@@ -3,6 +3,15 @@
 This repository starts with version 0.6.1. Earlier versions were developed privately. Rules and decisions are in
 `AGENTS.md`, the design is in `docs/concept.md`, the changes per version are in `CHANGELOG.md`.
 
+## 2026-12-31 | 0.6.4 (14)
+- Pinterest worked with 0.6.3. X reached publication and returned a parseable reply. The earlier 404 hypothesis
+  does not explain this case. A simulated reply with the photo in `media_entities2` reproduced `publish no_photo`.
+  Check the post and photo IDs in both formats and keep mismatches uncertain. Never send a second post.
+- Instagram sign-in previously ended on stable cookies even during verification. Wait for the feed or save-login
+  page and retain the two optional device cookies shared by the Instagram hosts. Existing links remain valid.
+  Sign in again to refresh the session. A service challenge still stops the send.
+- Tests use simulated sessions. The actual X reply and the trigger for Instagram’s check are unknown.
+
 ## 2026-12-30 | 0.6.3 (13): failed posts
 - Reported with 0.6.2: posts to Instagram, X and Pinterest failed. The photo was on neither the Instagram nor the X profile.
 - Pinterest: the app stopped at the first "still processing" answer. It now polls for up to a minute.
@@ -39,5 +48,6 @@ This repository starts with version 0.6.1. Earlier versions were developed priva
 - Tests and emulator checks use fake messengers, because the arm64 Go library does not start in an x86 emulator.
 
 ## Next
-- Post one photo each to Instagram, Pinterest and X with 0.6.3. If one fails, the shown "Fehlercode" is the next lead.
+- Maintainer verification on 0.6.4: refresh the Instagram link, check profiles before trying another photo,
+  and record only the short error code if either service refuses.
 - Possible later: a built-in Telegram api_id pair cannot be published, so Telegram keeps its extra code step.

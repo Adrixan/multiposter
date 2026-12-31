@@ -140,7 +140,9 @@ The store never puts session values in list keys. Removing a destination only de
   and a matching processing signature must precede Pin creation. The app asks for that signature for up to a minute.
 - X follows gobird with a bundled CreateTweet query ID (reviewed 2026-12-29). The account check needs the versioned
   address `/i/api/1.1/…`; without the version X answers 404 to everybody. Its upload origin is fixed. The app checks the media
-  ID after FINALIZE and checks the published photo ID in the reply. An absent photo is uncertain.
+  ID after FINALIZE and checks the published photo ID in the reply. It reads `media_entities2` and the older
+  `legacy` lists on the post itself, including posts inside `TweetWithVisibilityResults`. A missing photo or
+  conflicting IDs leave the result uncertain.
   Error 226 ends the attempt. The original gobird fallback at that point would send only text.
   X's own web client also sends a computed signature (`x-client-transaction-id`) against automation. Without it X can
   answer 404. The app does not imitate it.
@@ -166,6 +168,8 @@ The store never puts session values in list keys. Removing a destination only de
     and WordPress.com blog IDs with tokens from earlier versions. Saved lists use the site address or ID only.
   - `instagram/`, `threads/`, `pinterest/` and `x/` each have an `account.json` for the supplied session
     fields, a generated device ID, the target ID and label, and any requested Facebook profile ID.
+    Instagram sign-in waits for the home page or save-login prompt. It keeps optional `mid` and `ig_did` cookies
+    only when the WebView supplies the same values for both Instagram hosts. Older sessions remain readable.
     These files rely on Android app isolation. The app does not add separate file encryption.
   - `signal/signal.db` holds linked-device keys, sessions, contacts and group information.
 - The Signal address stays out of logs and saved UI state. ZXing generates the QR code on the phone.

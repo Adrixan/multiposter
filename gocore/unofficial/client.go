@@ -37,6 +37,9 @@ func New(path, service string) (*Client, error) {
 
 type account struct {
 	Service, Label, Key, CSRF, UID, Facebook, Device, Bearer string
+	// Optional, issued by Instagram on the sign-in page. Old sessions lack both.
+	MID      string `json:",omitempty"`
+	IGDevice string `json:",omitempty"`
 }
 
 type accounts map[string]account
@@ -75,6 +78,11 @@ func (c *Client) valid(all accounts) bool {
 		}
 		if a.Facebook != "" && (a.Service != "instagram" || !numbers.MatchString(a.Facebook)) {
 			return false
+		}
+		for _, value := range []string{a.MID, a.IGDevice} {
+			if value != "" && (a.Service != "instagram" || !validValue(value)) {
+				return false
+			}
 		}
 		if _, err := uuid.Parse(a.Device); err != nil {
 			return false
@@ -130,6 +138,10 @@ func (c *Client) parse(session string) (account, error) {
 			a.Key = v
 		case k == spec.csrf && a.CSRF == "":
 			a.CSRF = v
+		case c.service == "instagram" && k == "mid" && a.MID == "":
+			a.MID = v
+		case c.service == "instagram" && k == "ig_did" && a.IGDevice == "":
+			a.IGDevice = v
 		default:
 			return a, social.BadInput
 		}

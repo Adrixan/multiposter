@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.4 (2026-12-31)
+- X could report `publish no_photo` for a successful post. Multiposter now checks the uploaded photo ID in both
+  reply formats. Check your profile before retrying an earlier post.
+- Instagram sign-in now waits for the feed or the save-login prompt so you can finish a security check on the page.
+  Multiposter keeps Instagram’s device cookies with the linked account when available.
+- **Sign in to Instagram again** under **Einstellungen › Instagram › Verwalten** to update the saved session.
+  Choose the same profile and Facebook setting. Instagram may still ask you to verify your account.
+- Tested with simulated services. No automatic retries.
+
 ## 0.6.3 (2026-12-30)
 - Fixed: Pinterest posts ended with an error while Pinterest was still processing the photo. The app now waits up to a
   minute for it.
