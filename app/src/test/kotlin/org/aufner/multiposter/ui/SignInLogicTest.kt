@@ -34,13 +34,13 @@ class SignInLogicTest {
         val site = "https://www.instagram.com"
         val session = "sessionid=1%3Ax; csrftoken=c"
         val instagram = Network.INSTAGRAM
-        val cookies = { _: String -> "$session; ig_did=device; mid=visit; other=private" }
+        val cookies = { _: String -> "$session; ig_did=device; mid=visit; datr=browser; other=private" }
         for (page in listOf(null, "$site.invalid/", "$site/accounts/login/", "$site/challenge/1/")) {
             assertNull(finishedSession(instagram, page, cookies))
         }
         assertFalse(keepsVisit(instagram, cookies))
         for (page in listOf("$site/?next=home", "$site/accounts/onetap/")) {
-            assertEquals("$session; mid=visit; ig_did=device", finishedSession(instagram, page, cookies))
+            assertEquals("$session; mid=visit; ig_did=device; datr=browser", finishedSession(instagram, page, cookies))
         }
         assertEquals(session, finishedSession(instagram, "$site/") { session })
         val scoped = { url: String -> if (url == "https://i.instagram.com/") "mid=different" else cookies(url) }

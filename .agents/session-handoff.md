@@ -3,6 +3,21 @@
 This repository starts with version 0.6.1. Earlier versions were developed privately. Rules and decisions are in
 `AGENTS.md`, the design is in `docs/concept.md`, the changes per version are in `CHANGELOG.md`.
 
+## 2027-01-01 | 0.6.6 (16)
+- Diagnosed why Instagram posts still failed in 0.6.5 even after refreshing the session: 0.6.5 changed response
+  handling and added in-app verification, but left the web upload and `/api/v1/media/configure/` requests
+  incomplete compared to both reference implementations (`open-instagram-api` and `Matte`).
+- Added Instagram web page bootstrap (`GET https://www.instagram.com/`) before upload to fetch `fb_dtsg`,
+  compute `jazoest` from `fb_dtsg` (instead of `csrftoken`), read `server_revision` (`X-Instagram-AJAX`) and
+  `x-ig-set-www-claim`, absorb rotated cookies (`csrftoken`, `mid`, `ig_did`, `datr`), and catch login or
+  challenge redirects before uploading.
+- Updated Instagram web upload/publish requests with browser `User-Agent`, `Sec-Fetch-*` headers, `image/jpeg`
+  upload content type, `provenance_metadata`, `X-IG-WWW-Claim`, `X-Web-Session-ID`, `X-IG-Max-Touch-Points`,
+  and `for (;;);` / `require_login` / `1357001` response handling. Added optional `datr` cookie retention and
+  `CookieManager.flush()` in verification.
+- Verified with offline simulated enforcement tests; live posting against a real Instagram account remains
+  the maintainer's verification step.
+
 ## 2027-01-01 | 0.6.5 (15)
 - Re-linking could not resume a check issued during publication. The failed row now opens a restricted Instagram
   page with the affected session. A confirmed refresh preserves the audience and requires the same account.

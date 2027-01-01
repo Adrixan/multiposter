@@ -22,6 +22,9 @@ func TestInstagramPublicationCheck(t *testing.T) {
 		{"conflicting", `{"status":"ok","two_factor_required":true,"media":{"id":"99","media_type":1}}`, social.Network},
 		{"apiPath", `{"challenge":{"api_path":"/challenge/private/"}}`, social.Challenge},
 		{"mfa", `{"two_factor_required":true}`, social.Challenge},
+		{"require_login", `{"require_login":true,"status":"fail"}`, social.SignedOut},
+		{"comet_signed_out", `for (;;);{"error":1357001,"errorSummary":"Not Logged In"}`, social.SignedOut},
+		{"xssi_ok", `for (;;);{"status":"ok","media":{"id":"99","media_type":1}}`, nil},
 		{"empty", `{"challenge":{},"status":"ok","media":{"id":"99","media_type":1}}`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -35,7 +38,11 @@ func TestInstagramPublicationCheck(t *testing.T) {
 				if page != instagramSite+"/challenge/private/" {
 					t.Fatal("missing check")
 				}
-			} else if tc.want != nil && page != instagramSite+"/" || tc.want == nil && page != "" {
+			} else if tc.want == nil || tc.want == social.SignedOut {
+				if page != "" {
+					t.Fatal("unexpected fallback")
+				}
+			} else if page != instagramSite+"/" {
 				t.Fatal("wrong fallback")
 			}
 			if tc.name == "html" && err != nil && social.Detail(err.Error()) != "publish 200 html" {
@@ -89,13 +96,13 @@ func TestInstagramRefresh(t *testing.T) {
 		fmt.Fprint(w, identity)
 	})
 	ctx := t.Context()
-	if err := c.Link(ctx, metaSession+"; mid=visit; ig_did=device", instagram.choice); err != nil {
+	if err := c.Link(ctx, metaSession+"; mid=visit; ig_did=device; datr=browser", instagram.choice); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := c.load()
 	id := instagram.key
 	original, err := c.InstagramCookies(id)
-	if err != nil || original != metaSession+"; ds_user_id=123; mid=visit; ig_did=device" {
+	if err != nil || original != metaSession+"; ds_user_id=123; mid=visit; ig_did=device; datr=browser" {
 		t.Fatal("wrong verification session")
 	}
 	refreshed := strings.Replace(metaSession, "sample", "verified", 1)

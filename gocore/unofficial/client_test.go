@@ -114,21 +114,24 @@ func exercise(t *testing.T, s scenario) {
 				w := httptest.NewRecorder()
 				path := r.URL.Path
 				host := "i.instagram.com"
-				if path == s.finalPath {
+				if path == s.finalPath || path == "/" {
 					host = "www.instagram.com"
 				}
 				if s.service == "threads" {
 					host = "www.threads.com"
 				}
 				if strings.Contains(s.session, "; mid=") {
-					for k, v := range map[string]string{"mid": "visit", "ig_did": "device"} {
+					for k, v := range map[string]string{"mid": "visit", "ig_did": "device", "datr": "browser"} {
+						if !strings.Contains(s.session, k+"=") {
+							continue
+						}
 						cookie, e := r.Cookie(k)
 						if e != nil || cookie.Value != v {
 							t.Fatal("missing Instagram device cookie")
 						}
 					}
 				}
-				if path != s.identifyPath {
+				if path != s.identifyPath && path != "/" {
 					app := map[string]string{"threads": "238260118697367", "instagram": "936619743392459"}[s.service]
 					if r.Header.Get("X-IG-App-ID") != app || r.Header.Get("Origin") != "https://www."+s.service+".com" {
 						t.Fatal("not the web client")
@@ -138,10 +141,13 @@ func exercise(t *testing.T, s scenario) {
 						t.Fatal("web identity")
 					}
 				}
-				if r.URL.Host != host || r.Header.Get("X-CSRFToken") != "csrf" {
+				wantCSRF := !(s.service == "instagram" && (path == "/" || strings.HasPrefix(path, s.uploadPath)))
+				if r.URL.Host != host || wantCSRF && r.Header.Get("X-CSRFToken") != "csrf" {
 					t.Fatal("session routing")
 				}
 				switch {
+				case s.service == "instagram" && path == "/":
+					fmt.Fprint(w, testInstagramHTML)
 				case path == s.identifyPath:
 					fmt.Fprint(w, s.identity)
 				case strings.HasPrefix(path, s.uploadPath):
@@ -246,7 +252,7 @@ func verifyPost(t *testing.T, r *http.Request, s scenario, id string) {
 		}
 		return
 	}
-	if r.FormValue("caption") != caption || r.FormValue("upload_id") != id || r.FormValue("media_share_flow") != "creation_flow" || r.FormValue("jazoest") != "2430" {
+	if r.FormValue("caption") != caption || r.FormValue("upload_id") != id || r.FormValue("media_share_flow") != "creation_flow" || r.FormValue("fb_dtsg") != testInstagramDTSG || r.FormValue("jazoest") != checksum(testInstagramDTSG) {
 		t.Fatal("wrong caption or image")
 	}
 	p := r.PostForm
@@ -264,7 +270,7 @@ func verifyPost(t *testing.T, r *http.Request, s scenario, id string) {
 func TestInstagramWebSession(t *testing.T) {
 	// The sign-in page can supply device cookies. Losing them makes the next request look like a different visit.
 	s := instagram
-	s.session += "; mid=visit; ig_did=device"
+	s.session += "; mid=visit; ig_did=device; datr=browser"
 	s.choice, s.key = alone, "instagram-123"
 	exercise(t, s)
 }
@@ -272,7 +278,7 @@ func TestInstagramWebSession(t *testing.T) {
 func TestInstagramDeviceCookiesAreScoped(t *testing.T) {
 	for _, service := range []string{"instagram", "threads", "x", "pinterest"} {
 		c := newTestClient(t, scenario{service: service})
-		for _, name := range []string{"mid", "ig_did"} {
+		for _, name := range []string{"mid", "ig_did", "datr"} {
 			s := metaSession + "; " + name + "=one"
 			if service == "x" {
 				s = "auth_token=fake; ct0=csrf; " + name + "=one"

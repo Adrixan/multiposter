@@ -54,8 +54,12 @@ func (a answer) refused() bool {
 }
 
 func (c *Client) request(ctx context.Context, a account, step stage, path, content string, body []byte, h http.Header, out any) error {
+	return c.requestWith(ctx, a, step, path, content, body, h, out, nil)
+}
+
+func (c *Client) requestWith(ctx context.Context, a account, step stage, path, content string, body []byte, h http.Header, out any, onResp func(*http.Response)) error {
 	var got answer
-	err := c.exchange(ctx, a, step, path, content, body, h, out, &got)
+	err := c.exchange(ctx, a, step, path, content, body, h, out, &got, onResp)
 	if a.Service == "instagram" && step != identify && err == social.Challenge && c.verification == "" {
 		c.verification = instagramSite + "/"
 	}
@@ -106,7 +110,7 @@ func errorCode(flags map[string]json.RawMessage, message, kind string) string {
 }
 
 // No redirects, proxies, retry or cookie jar. A lost final response is uncertain.
-func (c *Client) exchange(ctx context.Context, a account, step stage, path, content string, body []byte, h http.Header, out any, got *answer) error {
+func (c *Client) exchange(ctx context.Context, a account, step stage, path, content string, body []byte, h http.Header, out any, got *answer, onResp func(*http.Response)) error {
 	spec := services[a.Service]
 	if a.Service != c.service || !strings.HasPrefix(path, "/") {
 		return social.BadInput
@@ -137,7 +141,12 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 	if content != "" {
 		r.Header.Set("Content-Type", content)
 	}
-	r.Header.Set("User-Agent", "Multiposter")
+	instagramSend := a.Service == "instagram" && step != identify
+	if instagramSend {
+		r.Header.Set("User-Agent", instagramWebUA)
+	} else {
+		r.Header.Set("User-Agent", "Multiposter")
+	}
 	r.Header.Set("Origin", page)
 	r.Header.Set("Referer", page+"/")
 	r.AddCookie(&http.Cookie{Name: spec.cookie, Value: a.Key})
@@ -149,15 +158,18 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 		if a.IGDevice != "" {
 			r.AddCookie(&http.Cookie{Name: "ig_did", Value: a.IGDevice})
 		}
+		if a.DATR != "" {
+			r.AddCookie(&http.Cookie{Name: "datr", Value: a.DATR})
+		}
 	}
-	if a.Service == "threads" || a.Service == "instagram" && step != identify {
+	if a.Service == "threads" || instagramSend {
 		r.AddCookie(&http.Cookie{Name: "ds_user_id", Value: a.UID})
 	}
 	if a.Service == "x" {
 		r.Header.Set("Authorization", "Bearer "+a.Bearer)
 		r.Header.Set("X-CSRF-Token", a.CSRF)
 		r.Header.Set("X-Twitter-Auth-Type", "OAuth2Session")
-	} else {
+	} else if !(instagramSend && step == upload) {
 		r.Header.Set("X-CSRFToken", a.CSRF)
 	}
 	resp, err := c.rt.RoundTrip(r)
@@ -168,13 +180,15 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 		return social.Network
 	}
 	defer resp.Body.Close()
+	if onResp != nil {
+		onResp(resp)
+	}
 	got.status = resp.StatusCode
 	const maxReply = 2 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))
 	if err != nil || len(data) > maxReply {
 		return step.failure()
 	}
-	instagramSend := a.Service == "instagram" && step != identify
 	if instagramSend {
 		if page := checkURL(resp.Header.Get("Location")); page != "" {
 			c.verification = page
@@ -183,12 +197,24 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 	} else if challenge(resp.Header.Get("Location")) {
 		return social.Challenge
 	}
-	var info struct{ Message, ErrorType, Status string }
+	jsonData := data
+	if instagramSend {
+		jsonData = bytes.TrimPrefix(bytes.TrimSpace(data), []byte("for (;;);"))
+	}
+	var info struct {
+		Message      string
+		ErrorType    string `json:"error_type"`
+		Status       string
+		RequireLogin bool `json:"require_login"`
+		ErrorCode    int  `json:"error"`
+	}
 	var flags map[string]json.RawMessage
-	if json.Unmarshal(data, &flags) == nil {
+	if json.Unmarshal(jsonData, &flags) == nil {
 		json.Unmarshal(flags["message"], &info.Message)
 		json.Unmarshal(flags["error_type"], &info.ErrorType)
 		json.Unmarshal(flags["status"], &info.Status)
+		json.Unmarshal(flags["require_login"], &info.RequireLogin)
+		json.Unmarshal(flags["error"], &info.ErrorCode)
 		got.code = errorCode(flags, info.Message, info.ErrorType)
 		got.failed = info.Status == "fail"
 		if instagramSend {
@@ -228,7 +254,7 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 		return social.Challenge
 	}
 	switch {
-	case resp.StatusCode == 401 || resp.StatusCode == 403 || info.Message == "login_required" || strings.Contains(resp.Header.Get("Location"), "/login"):
+	case resp.StatusCode == 401 || resp.StatusCode == 403 || info.Message == "login_required" || info.RequireLogin || info.ErrorCode == 1357001 || strings.Contains(resp.Header.Get("Location"), "/login"):
 		return social.SignedOut
 	case resp.StatusCode == 429:
 		return social.RateLimited
@@ -243,10 +269,10 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 			return step.failure()
 		}
 	}
-	if out == nil && len(data) > 0 && flags == nil {
+	if out == nil && len(jsonData) > 0 && flags == nil {
 		return step.failure()
 	}
-	if out != nil && json.Unmarshal(data, out) != nil {
+	if out != nil && json.Unmarshal(jsonData, out) != nil {
 		return step.failure()
 	}
 	return nil

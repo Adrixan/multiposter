@@ -38,9 +38,10 @@ func New(path, service string) (*Client, error) {
 
 type account struct {
 	Service, Label, Key, CSRF, UID, Facebook, Device, Bearer string
-	// Optional, issued by Instagram on the sign-in page. Old sessions lack both.
+	// Optional, issued by Instagram on the sign-in page. Old sessions lack them.
 	MID      string `json:",omitempty"`
 	IGDevice string `json:",omitempty"`
+	DATR     string `json:",omitempty"`
 }
 
 type accounts map[string]account
@@ -80,7 +81,7 @@ func (c *Client) valid(all accounts) bool {
 		if a.Facebook != "" && (a.Service != "instagram" || !numbers.MatchString(a.Facebook)) {
 			return false
 		}
-		for _, value := range []string{a.MID, a.IGDevice} {
+		for _, value := range []string{a.MID, a.IGDevice, a.DATR} {
 			if value != "" && (a.Service != "instagram" || !validValue(value)) {
 				return false
 			}
@@ -143,6 +144,8 @@ func (c *Client) parse(session string) (account, error) {
 			a.MID = v
 		case c.service == "instagram" && k == "ig_did" && a.IGDevice == "":
 			a.IGDevice = v
+		case c.service == "instagram" && k == "datr" && a.DATR == "":
+			a.DATR = v
 		default:
 			return a, social.BadInput
 		}

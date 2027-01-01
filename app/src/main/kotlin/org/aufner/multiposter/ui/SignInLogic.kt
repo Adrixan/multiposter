@@ -70,7 +70,7 @@ private fun instagramSession(
     val site = web.orEmpty().split(';').map(String::trim)
     val shared = upload.orEmpty().split(';').map(String::trim)
     val device =
-        listOf("mid", "ig_did").mapNotNull { name ->
+        listOf("mid", "ig_did", "datr").mapNotNull { name ->
             val pair = site.singleOrNull { it.startsWith("$name=") }
             pair?.takeIf { it in shared && it.substringAfter('=').isNotBlank() }
         }
