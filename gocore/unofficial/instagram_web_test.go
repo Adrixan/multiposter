@@ -19,14 +19,27 @@ import (
 const (
 	testInstagramDTSG = "NAc1234567890abcdefghijklmno:1700000000:1700000001"
 	testInstagramRev  = "1053591692"
-	testInstagramHTML = `<!DOCTYPE html><html><head><script>` +
-		`{"DTSGInitialData",[],{"token":"short_token"}}` +
-		`"CurrentUserInitialData",[],{"USER_ID":"123"}` +
-		`{"fb_dtsg":"` + testInstagramDTSG + `","server_revision":` + testInstagramRev + `}` +
+	testInstagramUser = `["CurrentUserInitialData",[],{"USER_ID":"123"},270]`
+	testInstagramHTML = `<!DOCTYPE html><html><head><script type="application/json">[` +
+		testInstagramUser + `,["DTSGInitialData",[],{"token":"` + testInstagramDTSG + `"},258],` +
+		`["SiteData",[],{"server_revision":` + testInstagramRev + `},317]]` +
 		`</script></head><body></body></html>`
 )
 
 func TestInstagramWebProtocolEnforcement(t *testing.T) {
+	for name, html := range map[string]string{
+		"legacy": testInstagramHTML,
+		"instagram_user": strings.Replace(testInstagramHTML, `"USER_ID":"123"`,
+			`"ACCOUNT_ID":"0","USER_ID":"0","NON_FACEBOOK_USER_ID":"456","IS_INSTAGRAM_USER":1,"IG_USER_EIMU":"789"`, 1),
+		"css_reference": strings.Replace(testInstagramHTML, "<head>", "<head><style>.not-logged-in{}</style>", 1),
+		"unrelated_zero": strings.Replace(testInstagramHTML, testInstagramUser,
+			`["OtherData",[],{"USER_ID":"0"}],["CurrentUserInitialData",[],{"IS_INSTAGRAM_USER":1}]`, 1),
+	} {
+		t.Run(name, func(t *testing.T) { checkInstagramWebPost(t, html) })
+	}
+}
+
+func checkInstagramWebPost(t *testing.T, html string) {
 	img, path := photo(t)
 	c := newTestClient(t, instagram)
 	var sawPage, sawUpload, sawPublish bool
@@ -42,6 +55,9 @@ func TestInstagramWebProtocolEnforcement(t *testing.T) {
 			fmt.Fprint(w, instagram.identity)
 		case r.URL.Host == "www.instagram.com" && r.URL.Path == "/" && r.Method == "GET":
 			sawPage = true
+			if cookie, err := r.Cookie("sessionid"); err != nil || cookie.Value != "123%3Arefreshed" {
+				t.Fatal("home page did not receive the refreshed session")
+			}
 			if !strings.Contains(r.Header.Get("User-Agent"), "Mozilla/5.0") {
 				w.WriteHeader(400)
 				return w.Result(), nil
@@ -52,7 +68,7 @@ func TestInstagramWebProtocolEnforcement(t *testing.T) {
 			}
 			w.Header().Set("x-ig-set-www-claim", claim)
 			http.SetCookie(w, &http.Cookie{Name: "csrftoken", Value: rotatedCSRF, Path: "/"})
-			fmt.Fprint(w, testInstagramHTML)
+			fmt.Fprint(w, html)
 		case r.URL.Host == "i.instagram.com" && strings.HasPrefix(r.URL.Path, "/rupload_igphoto/"):
 			sawUpload = true
 			if !strings.Contains(r.Header.Get("User-Agent"), "Mozilla/5.0") {
@@ -96,6 +112,9 @@ func TestInstagramWebProtocolEnforcement(t *testing.T) {
 			}
 			fmt.Fprintf(w, `{"status":"ok","upload_id":%q}`, uploadID)
 		case r.URL.Host == "www.instagram.com" && r.URL.Path == "/api/v1/media/configure/":
+			if sawPublish {
+				t.Fatal("duplicate publication")
+			}
 			sawPublish = true
 			// Matches documented Instagram web behavior: missing Sec-Fetch-* answers 200 HTML instead of JSON.
 			if r.Header.Get("Sec-Fetch-Site") != "same-origin" || r.Header.Get("Sec-Fetch-Mode") != "cors" || r.Header.Get("Sec-Fetch-Dest") != "empty" {
@@ -142,6 +161,9 @@ func TestInstagramWebProtocolEnforcement(t *testing.T) {
 	if err := c.Link(ctx, metaSession+"; mid=visit; ig_did=device; datr=browser", alone); err != nil {
 		t.Fatal(err)
 	}
+	if err := c.RefreshInstagram(ctx, "instagram-123", strings.Replace(metaSession, "sample", "refreshed", 1)+"; mid=visit; ig_did=device; datr=browser"); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.SendPhoto(ctx, "instagram-123", path, caption); err != nil {
 		t.Fatalf("expected publish to succeed, got %v (detail=%q)", err, social.Detail(err.Error()))
 	}
@@ -170,6 +192,10 @@ func TestInstagramBootstrapStopsBeforeUpload(t *testing.T) {
 		{"login_redirect", 302, "/accounts/login/", "", social.SignedOut, "prepare 302", ""},
 		{"logged_out_html", 200, "", `<html class="not-logged-in"></html>`, social.SignedOut, "prepare 200 logged_out", ""},
 		{"user_zero_html", 200, "", `"CurrentUserInitialData",[],{"USER_ID":"0"}`, social.SignedOut, "prepare 200 logged_out", ""},
+		{"guest_with_token", 200, "", strings.Replace(testInstagramHTML, `"USER_ID":"123"`, `"USER_ID":0,"IS_INSTAGRAM_USER":0`, 1), social.SignedOut, "prepare 200 logged_out", ""},
+		{"body_logged_out", 200, "", strings.Replace(testInstagramHTML, "<body>", `<body class="other not-logged-in">`, 1), social.SignedOut, "prepare 200 logged_out", ""},
+		{"unrelated_ig_flag", 200, "", strings.Replace(testInstagramHTML, testInstagramUser, `["Other",[],{"IS_INSTAGRAM_USER":1}],["CurrentUserInitialData", [], {"USER_ID": "0"}]`, 1), social.SignedOut, "prepare 200 logged_out", ""},
+		{"instagram_missing_token", 200, "", `"CurrentUserInitialData",[],{"USER_ID":"0","IS_INSTAGRAM_USER":1}`, social.UploadFailed, "prepare 200 no_token", instagramSite + "/"},
 		{"missing_dtsg", 200, "", `<html><body>no tokens here</body></html>`, social.UploadFailed, "prepare 200 no_token", instagramSite + "/"},
 		{"rate_limited", 429, "", "", social.RateLimited, "prepare 429", ""},
 	} {
