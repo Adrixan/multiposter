@@ -75,6 +75,9 @@ func (c *Client) InstagramCookies(id string) (string, error) {
 	if a.IGDevice != "" {
 		pairs = append(pairs, "ig_did="+a.IGDevice)
 	}
+	if a.DATR != "" {
+		pairs = append(pairs, "datr="+a.DATR)
+	}
 	return strings.Join(pairs, "; "), nil
 }
 

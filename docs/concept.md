@@ -172,8 +172,10 @@ The store never puts session values in list keys. Removing a destination only de
     and WordPress.com blog IDs with tokens from earlier versions. Saved lists use the site address or ID only.
   - `instagram/`, `threads/`, `pinterest/` and `x/` each have an `account.json` for the supplied session
     fields, a generated device ID, the target ID and label, and any requested Facebook profile ID.
-    Instagram sign-in waits for the home page or save-login prompt. It keeps optional `mid` and `ig_did` cookies
-    only when the WebView supplies the same values for both Instagram hosts. Older sessions remain readable.
+    Instagram sign-in waits for the home page or save-login prompt. It keeps optional `mid`, `ig_did` and `datr`
+    cookies only when the WebView supplies the same values for both Instagram hosts. Before uploading, Multiposter
+    loads Instagram's web home page for its current `fb_dtsg` token, revision header and rotated cookies, and
+    sends the browser fetch headers required by Instagram's web endpoints. Older sessions remain readable.
     These files rely on Android app isolation. The app does not add separate file encryption.
   - `signal/signal.db` holds linked-device keys, sessions, contacts and group information.
 - The Signal address stays out of logs and saved UI state. ZXing generates the QR code on the phone.

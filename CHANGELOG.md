@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.6 (2027-01-01)
+- Fixed: Instagram web publication omitted the website's fetch headers, browser User-Agent, page token
+  (`fb_dtsg`), matching `jazoest` checksum and revision headers, causing `/api/v1/media/configure/` to answer
+  with an HTML page (`publish 200 html`) even after refreshing the session.
+- Multiposter now loads Instagram's home page before uploading to fetch the current page tokens, absorb rotated
+  session cookies and stop early on a login redirect or challenge before any photo upload.
+- Instagram photo uploads now match the website's `image/jpeg` content type, provenance metadata and fetch
+  headers, and sign-in/verification preserve the optional `datr` device cookie when shared by both hosts.
+- Existing Instagram links stay valid. Tested offline against simulated Instagram web enforcement; live posting
+  remains subject to Instagram's own checks.
+
 ## 0.6.5 (2027-01-01)
 - When Instagram asks for verification during a send, wait for the other destinations to finish. Tap
   **Instagram-Konto prüfen** under the affected account. Complete any check on Instagram’s page, return to its

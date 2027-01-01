@@ -167,6 +167,7 @@ private suspend fun WebView.prepareCheck(
             }
         if (!accepted) throw SocialException(SocialError.BAD_LOGIN)
     }
+    manager.flush()
     loadUrl(page)
 }
 
