@@ -198,6 +198,18 @@ private fun ComposeContent(
     val scope = rememberCoroutineScope()
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
     var showManageSheet by rememberSaveable { mutableStateOf(false) }
+    var verifying by remember { mutableStateOf<TargetUiState?>(null) }
+    verifying?.let { row ->
+        val app = context.applicationContext as MultiposterApp
+        val account =
+            app.container.social.photos
+                .getValue(row.target.network)
+        val updatedMessage = stringResource(R.string.instagram_updated)
+        InstagramVerification(row, account) { updated ->
+            verifying = null
+            if (updated) viewModel.sessionUpdated(row.target.key, updatedMessage)
+        }
+    }
     val lists = state.settings.recipientLists
     ComposeForm(
         source = viewModel.source,
@@ -222,6 +234,7 @@ private fun ComposeContent(
                 onRetryNetwork = viewModel::retryGroups,
                 failed =
                     FailedPostActions(
+                        onVerify = { verifying = it },
                         onRetry = { onRetry(setOf(it.target.key)) },
                         onHandOver = { row ->
                             scope.launch {

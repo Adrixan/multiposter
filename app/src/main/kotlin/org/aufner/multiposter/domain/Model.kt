@@ -35,6 +35,11 @@ data class ChatTarget(
     val key: String get() = "${network.name}:$id"
 }
 
+/** In-memory only. A check URL can contain private parameters, so keep it out of generated toString output. */
+class InstagramCheck internal constructor(
+    internal val page: String,
+)
+
 /** Result of one post to one target. [reason] is short, user-facing and never contains secrets or paths. */
 sealed interface SendOutcome {
     data object Sent : SendOutcome
@@ -43,6 +48,7 @@ sealed interface SendOutcome {
     data class Failed(
         val reason: String,
         val uncertain: Boolean = false,
+        val instagramCheck: InstagramCheck? = null,
     ) : SendOutcome
 }
 

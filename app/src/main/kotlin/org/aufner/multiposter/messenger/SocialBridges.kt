@@ -1,6 +1,7 @@
 package org.aufner.multiposter.messenger
 
 import kotlinx.coroutines.CancellationException
+import org.aufner.multiposter.domain.InstagramCheck
 import org.aufner.multiposter.domain.photoNetworks
 import org.aufner.multiposter.gocore.bridge.Bridge
 import java.io.File
@@ -17,12 +18,15 @@ fun socialAccounts(root: File): SocialAccounts =
         },
     )
 
-private inline fun <T> guarded(block: () -> T): T =
+private inline fun <T> guarded(
+    verification: () -> InstagramCheck? = { null },
+    block: () -> T,
+): T =
     runCatching(block).getOrElse { failure ->
         // gomobile exposes only Exception. Keep only its reason and error code at this boundary.
         if (failure !is Exception || failure is CancellationException) throw failure
         val message = failure.message.orEmpty()
-        throw SocialException(socialError(Bridge.socialFailure(message)), Bridge.socialDetail(message))
+        throw SocialException(socialError(Bridge.socialFailure(message)), Bridge.socialDetail(message), verification())
     }
 
 private open class GoSocialClient(
@@ -39,7 +43,9 @@ private open class GoSocialClient(
         id: String,
         path: String,
         caption: String,
-    ) = guarded { send(id, path, caption) }
+    ) = guarded(::verification) { send(id, path, caption) }
+
+    protected open fun verification(): InstagramCheck? = null
 
     override fun close() = cancel()
 }
@@ -114,6 +120,19 @@ private fun newPhotoClient(
 ): PhotoClient {
     val api = guarded { Bridge.newPhotoNetwork(path, service) }
     return object : GoSocialClient(api::linked, api::groupsJSON, api::sendPhoto, api::close), PhotoClient {
+        override fun instagramCookies(id: String): String = guarded { api.instagramCookies(id) }
+
+        override fun refreshInstagram(
+            id: String,
+            session: String,
+        ) = guarded { api.refreshInstagram(id, session) }
+
+        override fun verification(): InstagramCheck? {
+            if (service != "instagram") return null
+            val page = guarded { api.verificationPage() }
+            return page.takeIf { it.isNotBlank() }?.let(::InstagramCheck)
+        }
+
         override fun choicesJSON(session: String): String = guarded { api.choicesJSON(session) }
 
         override fun link(

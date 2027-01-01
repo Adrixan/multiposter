@@ -91,4 +91,18 @@ class SignInLogicTest {
             assertEquals(PageStep.BLOCK, pageStep(Network.X, url, mainFrame = true))
         }
     }
+
+    @Test
+    fun verificationStaysOnInstagramAndKeepsCredentialsOutOfScripts() {
+        assertTrue(instagramPage("https://www.instagram.com/challenge/1/"))
+        assertTrue(instagramPage("https://instagram.com/"))
+        assertFalse(instagramPage("https://www.instagram.com.invalid/"))
+        assertFalse(instagramPage("https://www.instagram.com@other.invalid/"))
+        assertFalse(instagramPage("http://www.instagram.com/"))
+        assertFalse(instagramPage("intent://instagram.com/"))
+        val header = verificationCookie("sessionid=1%3Aexample")
+        assertTrue(header.endsWith("; Secure; SameSite=Lax; HttpOnly"))
+        assertFalse(header.contains("Expires"))
+        assertFalse(verificationCookie("csrftoken=test").contains("HttpOnly"))
+    }
 }

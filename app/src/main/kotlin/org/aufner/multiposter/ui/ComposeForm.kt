@@ -55,6 +55,7 @@ internal class ComposeFormActions(
 )
 
 internal class FailedPostActions(
+    val onVerify: (TargetUiState) -> Unit,
     val onRetry: (TargetUiState) -> Unit,
     /** Finish the post in the app of its service. */
     val onHandOver: (TargetUiState) -> Unit,

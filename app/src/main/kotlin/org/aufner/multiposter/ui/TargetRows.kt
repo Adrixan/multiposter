@@ -149,6 +149,15 @@ private fun RunFailure(
     }
     if (isRunning) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (row.instagramCheck != null) {
+            TextButton(
+                onClick = { actions.onVerify(row) },
+                contentPadding = PaddingValues(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.instagram_verify))
+            }
+        }
         if (row.retryable) {
             val label = stringResource(R.string.send_retry_named, row.target.title)
             TextButton(

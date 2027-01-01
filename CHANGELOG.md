@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.5 (2027-01-01)
+- When Instagram asks for verification during a send, wait for the other destinations to finish. Tap
+  **Instagram-Konto prüfen** under the affected account. Complete any check on Instagram’s page, return to its
+  home feed and tap **Sitzung übernehmen**. Your recipient lists and Facebook choice stay intact.
+- A generic web page could trigger a false security warning. Multiposter now marks an HTML reply to publication
+  as **Unklar** (`publish 200 html`). Check your profile before retrying. Verification never resends your photo.
+- Tested with simulated accounts. Instagram decides which checks it offers and whether it accepts a post.
+
 ## 0.6.4 (2026-12-31)
 - X could report `publish no_photo` for a successful post. Multiposter now checks the uploaded photo ID in both
   reply formats. Check your profile before retrying an earlier post.

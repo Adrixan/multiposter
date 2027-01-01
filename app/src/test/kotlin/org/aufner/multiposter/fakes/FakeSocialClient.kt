@@ -1,6 +1,7 @@
 package org.aufner.multiposter.fakes
 
 import kotlinx.coroutines.CoroutineDispatcher
+import org.aufner.multiposter.domain.InstagramCheck
 import org.aufner.multiposter.domain.photoNetworks
 import org.aufner.multiposter.messenger.BlueskyAccount
 import org.aufner.multiposter.messenger.BlueskyClient
@@ -24,6 +25,7 @@ class FakeSocialClient :
     PhotoClient,
     WordPressClient {
     var failure: SocialError? = null
+    var check: InstagramCheck? = null
     var detail = ""
     val calls = mutableListOf<String>()
     var closes = 0
@@ -46,7 +48,7 @@ class FakeSocialClient :
 
     private fun record(call: String) {
         calls += call
-        failure?.let { throw SocialException(it, detail) }
+        failure?.let { throw SocialException(it, detail, check) }
     }
 
     override fun linked(): Boolean {
@@ -142,6 +144,16 @@ class FakeSocialClient :
         record("linkPhoto $choice".trim())
         saved = true
     }
+
+    override fun instagramCookies(id: String): String {
+        record("cookies $id")
+        return "sessionid=123%3Asample; csrftoken=csrf; ds_user_id=123"
+    }
+
+    override fun refreshInstagram(
+        id: String,
+        session: String,
+    ) = record("refresh $id")
 
     override fun remove(id: String) {
         record("removePhoto")

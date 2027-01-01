@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import org.aufner.multiposter.R
 import org.aufner.multiposter.TestDispatcherRule
 import org.aufner.multiposter.domain.ChatTarget
+import org.aufner.multiposter.domain.InstagramCheck
 import org.aufner.multiposter.domain.Network
 import org.aufner.multiposter.domain.SendOutcome
 import org.aufner.multiposter.domain.TargetKind
@@ -92,5 +93,27 @@ class SocialAccountsTest {
             assertTrue(accounts.mastodon.unlink())
             fake.failure = SocialError.STORE
             assertTrue(runCatching { accounts.mastodon.unlink() }.isFailure)
+        }
+
+    @Test
+    fun checkPageIsPrivateAndOnlyOfferedForInstagram() =
+        runTest(main.dispatcher) {
+            val check = InstagramCheck("https://www.instagram.com/challenge/private/")
+            fake.check = check
+            fake.failure = SocialError.CHALLENGE
+            fake.detail = "publish 200"
+            for (network in listOf(Network.INSTAGRAM, Network.THREADS)) {
+                val messenger = GoSocialMessenger(accounts.photos.getValue(network)) { it.toString() }
+                val result = messenger.sendPhoto(ChatTarget(network, "1", "sample"), File("x"), "text")
+                assertFalse(result.toString().contains("private"))
+                assertEquals(
+                    check.takeIf { network == Network.INSTAGRAM },
+                    (result as SendOutcome.Failed).instagramCheck,
+                )
+            }
+            fake.failure = null
+            val account = accounts.photos.getValue(Network.INSTAGRAM)
+            account.refreshInstagram("1", account.instagramCookies("1"))
+            assertEquals(listOf("send", "send", "cookies 1", "refresh 1"), fake.calls)
         }
 }

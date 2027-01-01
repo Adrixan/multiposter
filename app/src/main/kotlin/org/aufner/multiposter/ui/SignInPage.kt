@@ -173,7 +173,7 @@ private fun SignInView(
 
 // The sign-in pages do not work without scripts. No app object is exposed to them.
 @SuppressLint("SetJavaScriptEnabled")
-private fun WebView.restrict() =
+internal fun WebView.restrict() =
     settings.run {
         javaScriptEnabled = true
         domStorageEnabled = true
@@ -184,7 +184,7 @@ private fun WebView.restrict() =
     }
 
 /** Every sign-in starts and ends without traces of another account, and starts afresh after a refused page. */
-private fun WebView.forgetAccount(
+internal fun WebView.forgetAccount(
     network: Network,
     refused: Boolean = false,
     then: () -> Unit = {},

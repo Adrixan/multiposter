@@ -41,3 +41,13 @@ func (n *PhotoNetwork) SendPhoto(id, jpegPath, caption string) error {
 	return socialSend(n.r, n.api, id, jpegPath, caption)
 }
 func (n *PhotoNetwork) Close() { n.r.close() }
+
+func (n *PhotoNetwork) VerificationPage() (string, error) {
+	return socialValue(n.r, listTimeout, func(context.Context) (string, error) { return n.api.VerificationPage(), nil })
+}
+func (n *PhotoNetwork) InstagramCookies(id string) (string, error) {
+	return socialValue(n.r, listTimeout, func(context.Context) (string, error) { return n.api.InstagramCookies(id) })
+}
+func (n *PhotoNetwork) RefreshInstagram(id, session string) error {
+	return socialRun(n.r, loginTimeout, func(ctx context.Context) error { return n.api.RefreshInstagram(ctx, id, session) })
+}

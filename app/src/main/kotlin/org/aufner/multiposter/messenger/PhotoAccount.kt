@@ -15,6 +15,13 @@ interface PhotoClient : SocialClient {
         choice: String,
     )
 
+    fun instagramCookies(id: String): String
+
+    fun refreshInstagram(
+        id: String,
+        session: String,
+    )
+
     fun remove(id: String)
 }
 
@@ -30,6 +37,13 @@ class PhotoAccount(
         session: String,
         choice: String,
     ) = call { it.link(session, choice) }
+
+    internal suspend fun instagramCookies(id: String): String = call { it.instagramCookies(id) }
+
+    internal suspend fun refreshInstagram(
+        id: String,
+        session: String,
+    ) = call { it.refreshInstagram(id, session) }
 
     suspend fun remove(id: String) = call { it.remove(id) }
 }

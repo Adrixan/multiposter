@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.aufner.multiposter.TestDispatcherRule
 import org.aufner.multiposter.domain.ChatTarget
+import org.aufner.multiposter.domain.InstagramCheck
 import org.aufner.multiposter.domain.Network
 import org.aufner.multiposter.domain.Photo
 import org.aufner.multiposter.domain.SendOutcome
@@ -153,5 +154,41 @@ class PhotoNetworkTest {
                 assertEquals(listOf("42", "42"), it.sentTargets)
                 assertEquals(List(2) { "Guten Morgen!" }, it.sentCaptions)
             }
+        }
+
+    @Test
+    fun checkingASessionDoesNotPublishOrLoseTheUncertainResult() =
+        runTest(main.dispatcher) {
+            val store = SettingsStore(folder.root.resolve("settings.json"), backgroundScope)
+            val target = ChatTarget(Network.INSTAGRAM, "42", "Sunrise", TargetKind.PROFILE)
+            val check = InstagramCheck("https://www.instagram.com/challenge/private/")
+            val sender = FakeMessenger(Network.INSTAGRAM, groups = listOf(target))
+            sender.outcomes["42"] = ArrayDeque(listOf(SendOutcome.Failed("uncertain", true, check), SendOutcome.Sent))
+            val uri = TestUri("content://media/images/2")
+            val post = NewPost(uri, Photo(2, uri, "photo.jpg", 1))
+            val vm = ComposeViewModel(post, listOf(sender), FakePhotoRepository(), store)
+            runCurrent()
+            val keys = setOf(target.key)
+            vm.setSelected(keys, true)
+            vm.setCaption("Test")
+            vm.send()
+            runCurrent()
+            assertEquals(
+                check,
+                vm.state.value.targets
+                    .single()
+                    .instagramCheck,
+            )
+            vm.sessionUpdated(target.key, "updated")
+            runCurrent()
+            val row =
+                vm.state.value.targets
+                    .single()
+            assertTrue(row.uncertain && !row.canHandOver && row.retryable)
+            assertNull(row.instagramCheck)
+            assertEquals(listOf("42"), sender.sentTargets)
+            vm.retry(keys)
+            runCurrent()
+            assertEquals(listOf("42", "42"), sender.sentTargets)
         }
 }

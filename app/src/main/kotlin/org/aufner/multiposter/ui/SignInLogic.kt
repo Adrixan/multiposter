@@ -43,7 +43,7 @@ internal fun sessionFrom(
 
 // Instagram can set the session before a security check. Keep its page open until the user
 // reaches the feed or the post-login prompt. Cleanup still detects any session via sessionFrom.
-private const val INSTAGRAM_WEB = "https://www.instagram.com"
+internal const val INSTAGRAM_WEB = "https://www.instagram.com"
 private const val INSTAGRAM_UPLOAD = "https://i.instagram.com/"
 
 internal fun finishedSession(
@@ -130,4 +130,13 @@ internal fun pageStep(
         !mainFrame && scheme in setOf("about", "blob", "data") -> PageStep.OPEN
         else -> PageStep.BLOCK
     }
+}
+
+internal fun instagramPage(url: String): Boolean =
+    (url.startsWith("$INSTAGRAM_WEB/") || url.startsWith("https://instagram.com/")) && '\\' !in url
+
+/** Session cookies only. Never put a credential in the page URL or inject it with JavaScript. */
+internal fun verificationCookie(pair: String): String {
+    val privateFlag = if (pair.startsWith("sessionid=")) "; HttpOnly" else ""
+    return "$pair; Domain=instagram.com; Path=/; Secure; SameSite=Lax$privateFlag"
 }

@@ -59,8 +59,8 @@ android {
         applicationId = "org.aufner.multiposter"
         minSdk = 30 // MediaStore createDeleteRequest and createWriteRequest need API 30.
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.6.4"
+        versionCode = 15
+        versionName = "0.6.5"
         buildConfigField("long", "TELEGRAM_API_ID", "${telegramApiId}L")
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
     }

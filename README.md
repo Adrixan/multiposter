@@ -94,10 +94,16 @@ posting. Multiposter can only confirm the Instagram post.
 **If a post is refused**, the app shows an error code and the button **Mit der App von … posten**. It opens the app of the
 service with your photo and text, and you publish there yourself. X may refuse automatic posts in general.
 
-For an Instagram security check, confirm the request in Instagram. In Multiposter, open
-**Einstellungen › Instagram › Verwalten › Bei Instagram anmelden** and sign in to the same account again.
-Finish any checks on the page and return to the Instagram home feed. Keep the same Facebook setting to retain your
-recipient lists.
+**If Instagram asks for verification during a send**, keep the results open.
+1. Once sending finishes, tap **Instagram-Konto prüfen** below the affected account.
+2. Complete any check on Instagram’s page. If Instagram provided no usable link, the app opens Instagram’s home page.
+3. Return to the Instagram home feed and tap **Sitzung übernehmen**. Multiposter checks the account and keeps your
+   Facebook choice. You can cancel without replacing the saved session.
+4. Check your profile. Only if the photo is missing, tap **Erneut senden** on that row. If Instagram still refuses,
+   use **Mit der App von Instagram posten** when offered.
+
+An HTML response (`publish 200 html`) leaves publication uncertain. The account check is available in this case
+too. There may be no verification prompt.
 
 When a session ends, sign in again. Removing a target here deletes only its local
 session. Revoke it at the service too. Check your profile before retrying an uncertain send.
