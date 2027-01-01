@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Adrixan/multiposter/gocore/social"
 	"github.com/google/uuid"
+	"golang.org/x/net/html"
 )
 
 const (
@@ -26,12 +28,13 @@ const (
 )
 
 var (
-	dtsgLongRe = regexp.MustCompile(`"(NA[A-Za-z0-9_-]{20,}:[0-9]{10,}:[0-9]{9,})"`)
-	dtsgInitRe = regexp.MustCompile(`"DTSGInitialData",\[\],\{"token":"([^"]+)"`)
-	dtsgAltRe  = regexp.MustCompile(`"dtsg":\{"token":"([^"]+)"`)
-	revRe      = regexp.MustCompile(`"(?:server_revision|__spin_r)":([0-9]+)`)
-	appIDRe    = regexp.MustCompile(`"(?:X-IG-App-ID|appId|APP_ID)":"([0-9]+)"`)
-	asbdIDRe   = regexp.MustCompile(`"?(?:asbd_id|ASBD_ID)"?\s*[:=]\s*"?([0-9]+)`)
+	currentUserRe = regexp.MustCompile(`"CurrentUserInitialData"\s*,\s*\[\s*\]\s*,\s*`)
+	dtsgLongRe    = regexp.MustCompile(`"(NA[A-Za-z0-9_-]{20,}:[0-9]{10,}:[0-9]{9,})"`)
+	dtsgInitRe    = regexp.MustCompile(`"DTSGInitialData",\[\],\{"token":"([^"]+)"`)
+	dtsgAltRe     = regexp.MustCompile(`"dtsg":\{"token":"([^"]+)"`)
+	revRe         = regexp.MustCompile(`"(?:server_revision|__spin_r)":([0-9]+)`)
+	appIDRe       = regexp.MustCompile(`"(?:X-IG-App-ID|appId|APP_ID)":"([0-9]+)"`)
+	asbdIDRe      = regexp.MustCompile(`"?(?:asbd_id|ASBD_ID)"?\s*[:=]\s*"?([0-9]+)`)
 )
 
 // settle is the wait between upload and publication.
@@ -286,8 +289,60 @@ func (c *Client) absorbInstagram(resp *http.Response, a *account, page *instagra
 	}
 }
 
-// bootstrapInstagram loads the logged-in web page for its CSRF/DTSG tokens and revision headers.
-// Without these tokens and Sec-Fetch headers, Instagram's web REST endpoints return 200 HTML instead of JSON.
+// A stylesheet can mention the logged-out class on a signed-in page.
+func loggedOutClass(page string) bool {
+	z := html.NewTokenizer(strings.NewReader(page))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return false
+		case html.StartTagToken:
+			name, more := z.TagName()
+			if string(name) != "html" && string(name) != "body" {
+				continue
+			}
+			for more {
+				var key, value []byte
+				key, value, more = z.TagAttr()
+				if string(key) == "class" && slices.Contains(strings.Fields(string(value)), "not-logged-in") {
+					return true
+				}
+			}
+			if string(name) == "body" {
+				return false
+			}
+		}
+	}
+}
+
+// Instagram can set the shared Meta USER_ID to zero for a signed-in Instagram user.
+// Only interpret these fields together in the current-user module. Other page data
+// can refer to unrelated accounts. The linked session already passed instagramUser.
+func instagramLoggedOut(page string) bool {
+	if strings.Contains(page, "not-logged-in") && loggedOutClass(page) {
+		return true
+	}
+	match := currentUserRe.FindStringIndex(page)
+	if match == nil {
+		return false
+	}
+	var current struct {
+		UserID    json.Number     `json:"USER_ID"`
+		Instagram json.RawMessage `json:"IS_INSTAGRAM_USER"`
+	}
+	if json.NewDecoder(strings.NewReader(page[match[1]:])).Decode(&current) != nil {
+		return false
+	}
+	switch string(current.Instagram) {
+	case "1", "true":
+		return false
+	case "0", "false":
+		return true
+	}
+	return current.UserID.String() == "0"
+}
+
+// bootstrapInstagram loads the web page for its CSRF/DTSG tokens and revision headers.
 func (c *Client) bootstrapInstagram(ctx context.Context, a *account) (instagramPage, error) {
 	page := instagramPage{
 		appID:        instagramWebAppID,
@@ -353,12 +408,7 @@ func (c *Client) bootstrapInstagram(ctx context.Context, a *account) (instagramP
 		return page, social.Explain(social.UploadFailed, "prepare", status)
 	}
 	html := string(data)
-	head := html
-	if len(head) > 8192 {
-		head = head[:8192]
-	}
-	if strings.Contains(head, "not-logged-in") ||
-		strings.Contains(html, `"USER_ID":"0"`) && !strings.Contains(html, `"USER_ID":"`+a.UID+`"`) {
+	if instagramLoggedOut(html) {
 		return page, social.Explain(social.SignedOut, "prepare", "200", "logged_out")
 	}
 	for _, re := range []*regexp.Regexp{dtsgLongRe, dtsgInitRe, dtsgAltRe} {

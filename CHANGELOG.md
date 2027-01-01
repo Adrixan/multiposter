@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.7 (2027-01-01)
+- Instagram could show `prepare 200 logged_out` after a successful sign-in. Multiposter now checks the
+  Instagram sign-in flag for the current user. A zero in Meta’s shared user ID field can coexist with
+  an active Instagram session.
+- Keep your linked account. That error stopped the attempt before upload. If the photo is still missing,
+  send it to Instagram alone. Updating the app does not resend anything.
+- Offline tests cover session refresh, a single confirmed photo post and stops for signed-out sessions
+  and security checks. Posting with a live account remains unverified.
+
 ## 0.6.6 (2027-01-01)
 - Fixed: Instagram web publication omitted the website's fetch headers, browser User-Agent, page token
   (`fb_dtsg`), matching `jazoest` checksum and revision headers, causing `/api/v1/media/configure/` to answer

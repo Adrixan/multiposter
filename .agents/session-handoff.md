@@ -3,6 +3,13 @@
 This repository starts with version 0.6.1. Earlier versions were developed privately. Rules and decisions are in
 `AGENTS.md`, the design is in `docs/concept.md`, the changes per version are in `CHANGELOG.md`.
 
+## 2027-01-01 | 0.6.7 (17)
+- Reproduced `prepare 200 logged_out` after sign-in. The 0.6.6 test fixture assumed the Instagram ID
+  appeared in USER_ID. A signed-in CurrentUserInitialData module can pair USER_ID zero with
+  IS_INSTAGRAM_USER 1. Parse the fields together and ignore unrelated IDs and CSS references.
+- Offline tests exercise a refreshed session through exactly one publication. A real logout, a challenge
+  redirect or a missing page token still stops the send before upload. No live account used.
+
 ## 2027-01-01 | 0.6.6 (16)
 - Diagnosed why Instagram posts still failed in 0.6.5 even after refreshing the session: 0.6.5 changed response
   handling and added in-app verification, but left the web upload and `/api/v1/media/configure/` requests
@@ -71,6 +78,6 @@ This repository starts with version 0.6.1. Earlier versions were developed priva
 - Tests and emulator checks use fake messengers, because the arm64 Go library does not start in an x86 emulator.
 
 ## Next
-- Maintainer verification on 0.6.5: if an Instagram check appears, use the result row and confirm from the feed.
-  Check the profile before a manual retry. Record only the short error code if the service refuses.
+- Maintainer verification on 0.6.7: keep the existing account and try Instagram alone if the photo is missing.
+  Record only the short error code if the service refuses. Check the profile before retrying an uncertain post.
 - Possible later: a built-in Telegram api_id pair cannot be published, so Telegram keeps its extra code step.
