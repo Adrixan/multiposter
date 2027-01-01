@@ -76,7 +76,7 @@ class ComposeViewModel(
                 it.copy(isLoading = true, hasError = false, errorRes = null, isLinked = null)
             }
         }
-        loads[network] = viewModelScope.launch { loadMessenger(network) }
+        loads[network] = viewModelScope.launch { mutableState.loadMessenger(network, messengers) }
     }
 
     /** Starts the run; [withoutMissing] leaves out the recipients of networks that do not answer. */
@@ -122,6 +122,15 @@ class ComposeViewModel(
     /** Lets the post in progress finish; the remaining recipients are marked as not sent. */
     fun stopSending() {
         mutableState.update { it.copy(isStopping = it.isSending) }
+    }
+
+    internal fun sessionUpdated(
+        key: String,
+        message: String,
+    ) {
+        mutableState.update { state ->
+            state.withTarget(key) { it.copy(instagramCheck = null, failureReason = message) }
+        }
     }
 
     /** Ends the finished run: the photo gets its configured treatment when at least one post went out. */
@@ -187,25 +196,6 @@ class ComposeViewModel(
         }
     }
 
-    private suspend fun loadMessenger(network: Network) {
-        val errorRes =
-            try {
-                mutableState.loadTargets(messengers.first { it.network == network })
-                return
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (failure: SignalException) {
-                failure.kind.messageRes
-            } catch (failure: SocialException) {
-                failure.kind.messageRes
-            } catch (_: Exception) {
-                null
-            }
-        mutableState.update { state ->
-            state.withMessenger(network) { it.copy(isLoading = false, hasError = true, errorRes = errorRes) }
-        }
-    }
-
     private suspend fun sendAll(rows: List<TargetUiState>) {
         val file = preparedFile ?: return
         val attempt = keepAlive?.start()
@@ -241,7 +231,14 @@ class ComposeViewModel(
             } catch (_: Exception) {
                 SendOutcome.Failed("", uncertain = true)
             }
-        val sent = row.copy(status = TargetStatus.SENT, failureReason = null, retryable = false, uncertain = false)
+        val sent =
+            row.copy(
+                status = TargetStatus.SENT,
+                failureReason = null,
+                retryable = false,
+                uncertain = false,
+                instagramCheck = null,
+            )
         mutableState.update { state ->
             state.withTarget(target.key) {
                 when (outcome) {
@@ -255,6 +252,7 @@ class ComposeViewModel(
                             failureReason = outcome.reason.ifBlank { null },
                             retryable = true,
                             uncertain = outcome.uncertain,
+                            instagramCheck = outcome.instagramCheck,
                         )
                     }
                 }
@@ -271,6 +269,28 @@ fun ComposeViewModel.setSelected(
     selected: Boolean,
 ) = edit { state ->
     state.copy(targets = state.targets.map { if (it.target.key in keys) it.copy(selected = selected) else it })
+}
+
+private suspend fun MutableStateFlow<ComposeUiState>.loadMessenger(
+    network: Network,
+    messengers: List<Messenger>,
+) {
+    val errorRes =
+        try {
+            loadTargets(messengers.first { it.network == network })
+            return
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (failure: SignalException) {
+            failure.kind.messageRes
+        } catch (failure: SocialException) {
+            failure.kind.messageRes
+        } catch (_: Exception) {
+            null
+        }
+    update { state ->
+        state.withMessenger(network) { it.copy(isLoading = false, hasError = true, errorRes = errorRes) }
+    }
 }
 
 /** Asks one service for its recipients and adds them to the state. */

@@ -3,6 +3,14 @@
 This repository starts with version 0.6.1. Earlier versions were developed privately. Rules and decisions are in
 `AGENTS.md`, the design is in `docs/concept.md`, the changes per version are in `CHANGELOG.md`.
 
+## 2027-01-01 | 0.6.5 (15)
+- Re-linking could not resume a check issued during publication. The failed row now opens a restricted Instagram
+  page with the affected session. A confirmed refresh preserves the audience and requires the same account.
+- Reproduced a false challenge on HTML mentioning a script name. HTML at publication stays uncertain.
+  Keep the existing retry confirmation. No captured replies or live accounts used.
+- UI review kept the existing Material controls and spacing. The action belongs with the affected profile.
+  Show the account and the next step above the page, with no automatic completion from preloaded cookies.
+
 ## 2026-12-31 | 0.6.4 (14)
 - Pinterest worked with 0.6.3. X reached publication and returned a parseable reply. The earlier 404 hypothesis
   does not explain this case. A simulated reply with the photo in `media_entities2` reproduced `publish no_photo`.
@@ -48,6 +56,6 @@ This repository starts with version 0.6.1. Earlier versions were developed priva
 - Tests and emulator checks use fake messengers, because the arm64 Go library does not start in an x86 emulator.
 
 ## Next
-- Maintainer verification on 0.6.4: refresh the Instagram link, check profiles before trying another photo,
-  and record only the short error code if either service refuses.
+- Maintainer verification on 0.6.5: if an Instagram check appears, use the result row and confirm from the feed.
+  Check the profile before a manual retry. Record only the short error code if the service refuses.
 - Possible later: a built-in Telegram api_id pair cannot be published, so Telegram keeps its extra code step.

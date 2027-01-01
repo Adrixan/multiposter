@@ -19,9 +19,10 @@ import (
 )
 
 type Client struct {
-	file    social.File
-	service string
-	rt      http.RoundTripper
+	file         social.File
+	service      string
+	rt           http.RoundTripper
+	verification string
 }
 
 func New(path, service string) (*Client, error) {
@@ -246,6 +247,7 @@ func (c *Client) Link(ctx context.Context, session, choice string) error {
 }
 
 func (c *Client) SendPhoto(ctx context.Context, id, path, text string) error {
+	c.verification = ""
 	m, err := c.load()
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package org.aufner.multiposter.ui
 
 import android.net.Uri
 import org.aufner.multiposter.domain.ChatTarget
+import org.aufner.multiposter.domain.InstagramCheck
 import org.aufner.multiposter.domain.Network
 import org.aufner.multiposter.domain.Photo
 import org.aufner.multiposter.settings.RecipientList
@@ -28,6 +29,7 @@ data class TargetUiState(
     val failureReason: String? = null,
     val retryable: Boolean = false,
     val uncertain: Boolean = false,
+    val instagramCheck: InstagramCheck? = null,
 )
 
 data class MessengerUiState(

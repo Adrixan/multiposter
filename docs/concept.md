@@ -125,7 +125,7 @@ got the photo. If unlinking succeeds only locally, remove Multiposter in Signal 
 
 ### Unofficial photo targets
 For X, Threads, Pinterest and Instagram, Multiposter uses Go ports of the photo requests of existing open-source clients. Their MIT notices are part of
-**Einstellungen › Open-Source-Lizenzen**. No external runtime, no password in the app, no challenge handling, no automatic resubmission.
+**Einstellungen › Open-Source-Lizenzen**. No external runtime, no password in the app, no automated challenge handling, no automatic resubmission.
 Each service has its own private account file. Only a selected destination receives the JPEG and text.
 The store never puts session values in list keys. Removing a destination only deletes local access.
 - Instagram photos go through the requests of its website (open-instagram-api, Matte), because the session comes from
@@ -133,6 +133,10 @@ The store never puts session values in list keys. Removing a destination only de
   (`frame.go`). The account check and the linked Facebook profile follow instagrapi. If the account has a linked
   Facebook profile, the user chooses between Instagram alone and both. The profile ID changes the target key and the
   Send bar warns about the wider audience. Instagram confirms its own post only.
+  If a send requires verification, the result row can open an Instagram check in the app. A validated website
+  path stays in memory for that result. The page starts with the selected account’s cookies and clears them
+  on exit. Only an explicit confirmation from the feed or post-login page can refresh the session. Go checks the
+  account ID locally and with Instagram before saving. Verification never submits a photo.
 - Threads follows threads-api-python. The session prefix holds the numeric account ID.
   First contact happens at upload. Only the image feed endpoint can publish.
 - Pinterest follows py3pin. The app lists the account's own boards. The board ID identifies the target. Only the fixed Pinterest upload

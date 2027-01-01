@@ -56,6 +56,9 @@ func (a answer) refused() bool {
 func (c *Client) request(ctx context.Context, a account, step stage, path, content string, body []byte, h http.Header, out any) error {
 	var got answer
 	err := c.exchange(ctx, a, step, path, content, body, h, out, &got)
+	if a.Service == "instagram" && step != identify && err == social.Challenge && c.verification == "" {
+		c.verification = instagramSite + "/"
+	}
 	if err == nil || step == identify {
 		return err
 	}
@@ -171,7 +174,13 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 	if err != nil || len(data) > maxReply {
 		return step.failure()
 	}
-	if challenge(resp.Header.Get("Location")) {
+	instagramSend := a.Service == "instagram" && step != identify
+	if instagramSend {
+		if page := checkURL(resp.Header.Get("Location")); page != "" {
+			c.verification = page
+			return social.Challenge
+		}
+	} else if challenge(resp.Header.Get("Location")) {
 		return social.Challenge
 	}
 	var info struct{ Message, ErrorType, Status string }
@@ -182,9 +191,20 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 		json.Unmarshal(flags["status"], &info.Status)
 		got.code = errorCode(flags, info.Message, info.ErrorType)
 		got.failed = info.Status == "fail"
-		for _, key := range []string{"challenge", "challenge_required", "checkpoint_url", "two_factor_required", "captcha_required"} {
-			if value := string(flags[key]); value != "" && value != "false" && value != "null" && value != "\"\"" {
+		if instagramSend {
+			if page := instagramCheck(flags); page != "" {
+				c.verification = page
+				// Contradictory replies cannot establish that the post is missing.
+				if step == publish && (info.Status == "ok" || len(flags["media"]) > 0 && string(flags["media"]) != "null") {
+					return social.Network
+				}
 				return social.Challenge
+			}
+		} else {
+			for _, key := range []string{"challenge", "challenge_required", "checkpoint_url", "two_factor_required", "captcha_required"} {
+				if value := string(flags[key]); value != "" && value != "false" && value != "null" && value != "\"\"" {
+					return social.Challenge
+				}
 			}
 		}
 	}
@@ -193,7 +213,12 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 			return e
 		}
 	}
-	if flags == nil && challenge(string(data)) {
+	if instagramSend && flags == nil && resp.StatusCode == http.StatusOK && bytes.HasPrefix(bytes.TrimSpace(data), []byte("<")) {
+		got.code = "html"
+		c.verification = instagramSite + "/"
+		return step.failure()
+	}
+	if !instagramSend && flags == nil && challenge(string(data)) {
 		return social.Challenge
 	}
 	if challenge(string(flags["error"])) || challenge(string(flags["errors"])) {

@@ -4,7 +4,9 @@ import androidx.annotation.StringRes
 import kotlinx.coroutines.CancellationException
 import org.aufner.multiposter.R
 import org.aufner.multiposter.domain.ChatTarget
+import org.aufner.multiposter.domain.InstagramCheck
 import org.aufner.multiposter.domain.Messenger
+import org.aufner.multiposter.domain.Network
 import org.aufner.multiposter.domain.SendOutcome
 import org.aufner.multiposter.domain.photoNetworks
 import java.io.File
@@ -43,6 +45,7 @@ class SocialException(
     val kind: SocialError,
     /** Step and answer of the service, such as "publish 404"; made of codes only, never of a message. */
     val detail: String = "",
+    val instagramCheck: InstagramCheck? = null,
 ) : Exception("Social operation failed")
 
 class GoSocialMessenger(
@@ -70,8 +73,10 @@ class GoSocialMessenger(
         } catch (failure: SocialException) {
             val kind = failure.kind
             val noAnswer = kind == SocialError.NETWORK || kind == SocialError.TIMEOUT
+            val check = failure.instagramCheck?.takeIf { network == Network.INSTAGRAM }
             val reason =
                 when {
+                    check != null && kind == SocialError.CHALLENGE -> R.string.instagram_challenge
                     noAnswer -> R.string.social_uncertain
                     kind == SocialError.REJECTED && network in photoNetworks -> R.string.photo_refused
                     else -> kind.messageRes
@@ -79,6 +84,7 @@ class GoSocialMessenger(
             val code = if (failure.detail.isEmpty()) "" else "\n${message(R.string.social_detail)} ${failure.detail}"
             SendOutcome.Failed(
                 message(reason) + code,
+                instagramCheck = check,
                 uncertain = noAnswer || kind == SocialError.UNKNOWN,
             )
         } catch (_: Exception) {
