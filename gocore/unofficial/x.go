@@ -27,12 +27,41 @@ const (
 	xVerify = "/i/api/1.1/account/verify_credentials.json?skip_status=true&include_entities=false"
 )
 
-func (c *Client) xIdentity(ctx context.Context, a account) (string, string, error) {
+func (c *Client) absorbX(resp *http.Response, a *account) {
+	changed := false
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name != "ct0" || cookie.MaxAge < 0 || cookie.Value == "" || !validValue(cookie.Value) {
+			continue
+		}
+		if a.CSRF != cookie.Value {
+			a.CSRF, changed = cookie.Value, true
+		}
+	}
+	if !changed || a.UID == "" {
+		return
+	}
+	m, err := c.load()
+	if err != nil {
+		return
+	}
+	old, ok := m[a.id()]
+	if !ok || old.Key != a.Key {
+		return
+	}
+	old.CSRF = a.CSRF
+	m[a.id()] = old
+	if c.valid(m) {
+		_ = c.file.Save(m)
+	}
+}
+
+func (c *Client) xIdentity(ctx context.Context, a *account) (string, string, error) {
 	var user struct {
 		ID     string `json:"id_str"`
 		Handle string `json:"screen_name"`
 	}
-	if err := c.request(ctx, a, identify, xVerify, "", nil, nil, &user); err != nil {
+	onResp := func(resp *http.Response) { c.absorbX(resp, a) }
+	if err := c.requestWith(ctx, *a, identify, xVerify, "", nil, nil, &user, onResp); err != nil {
 		return "", "", err
 	}
 	if !numbers.MatchString(user.ID) || !handles.MatchString(user.Handle) {
@@ -53,9 +82,10 @@ func (c *Client) xPhoto(ctx context.Context, a account, img []byte, text string)
 	if len(img) > 5<<20 {
 		return social.ImageRejected
 	}
+	onResp := func(resp *http.Response) { c.absorbX(resp, &a) }
 	init := url.Values{"command": {"INIT"}, "total_bytes": {strconv.Itoa(len(img))}, "media_type": {"image/jpeg"}}
 	var start xMedia
-	if err := c.request(ctx, a, upload, xUpload, form, []byte(init.Encode()), nil, &start); err != nil {
+	if err := c.requestWith(ctx, a, upload, xUpload, form, []byte(init.Encode()), nil, &start, onResp); err != nil {
 		return err
 	}
 	id := start.ID
@@ -67,12 +97,12 @@ func (c *Client) xPhoto(ctx context.Context, a account, img []byte, text string)
 	if err != nil {
 		return err
 	}
-	if err = c.request(ctx, a, upload, xUpload, content, body, nil, nil); err != nil {
+	if err = c.requestWith(ctx, a, upload, xUpload, content, body, nil, nil, onResp); err != nil {
 		return err
 	}
 	finalize := url.Values{"command": {"FINALIZE"}, "media_id": {id}}
 	var result xMedia
-	if err = c.request(ctx, a, upload, xUpload, form, []byte(finalize.Encode()), nil, &result); err != nil {
+	if err = c.requestWith(ctx, a, upload, xUpload, form, []byte(finalize.Encode()), nil, &result, onResp); err != nil {
 		return err
 	}
 	for poll := 0; poll < 10; poll++ {
@@ -90,7 +120,7 @@ func (c *Client) xPhoto(ctx context.Context, a account, img []byte, text string)
 			return social.UploadFailed
 		}
 		result = xMedia{}
-		if err = c.request(ctx, a, upload, xUpload+"?command=STATUS&media_id="+id, "", nil, nil, &result); err != nil {
+		if err = c.requestWith(ctx, a, upload, xUpload+"?command=STATUS&media_id="+id, "", nil, nil, &result, onResp); err != nil {
 			return err
 		}
 	}
@@ -98,7 +128,7 @@ func (c *Client) xPhoto(ctx context.Context, a account, img []byte, text string)
 }
 
 // X moved photos out of legacy into media_entities2. Only the created post
-// (possibly inside TweetWithVisibilityResults) can confirm our upload.
+// (possibly inside a wrapper such as TweetWithVisibilityResults) can confirm our upload.
 type xAttachment struct {
 	Type string
 	ID   string `json:"id_str"`
@@ -113,13 +143,30 @@ type xPost struct {
 	ID     string        `json:"rest_id"`
 	Media  []xAttachment `json:"media_entities2"`
 	Legacy struct {
+		ID       string    `json:"id_str"`
 		Extended xEntities `json:"extended_entities"`
 		Entities xEntities
 	}
 }
 
+var xUnavailableReasons = map[string]string{
+	"Nudge":      "nudge",
+	"Protected":  "protected",
+	"Suspended":  "suspended",
+	"Bounce":     "bounce",
+	"Offboarded": "offboarded",
+	"Deleted":    "deleted",
+}
+
 func (post xPost) confirm(id string) error {
-	if !numbers.MatchString(post.ID) {
+	if post.ID != "" && post.Legacy.ID != "" && post.ID != post.Legacy.ID {
+		return social.Explain(social.Network, "publish", "id_mismatch")
+	}
+	postID := post.ID
+	if postID == "" {
+		postID = post.Legacy.ID
+	}
+	if !numbers.MatchString(postID) {
 		return social.Explain(social.Network, "publish", "no_post")
 	}
 	confirmed := false
@@ -142,28 +189,53 @@ func (post xPost) confirm(id string) error {
 }
 
 func (c *Client) createPost(ctx context.Context, a account, id, text string) error {
-	vars := object{"tweet_text": text, "dark_request": false, "media": object{"media_entities": []object{{"media_id": id}}, "possibly_sensitive": false}, "semantic_annotation_ids": []string{}}
+	vars := object{
+		"tweet_text":              text,
+		"dark_request":            false,
+		"media":                   object{"media_entities": []object{{"media_id": id, "tagged_users": []string{}}}, "possibly_sensitive": false},
+		"semantic_annotation_ids": []string{},
+	}
 	payload := object{"variables": vars, "queryId": createID, "features": createFeatures}
 	var response struct {
-		Data struct {
-			Created struct {
-				Results struct {
-					Result struct {
+		Data *struct {
+			Created *struct {
+				Results *struct {
+					Result *struct {
 						xPost
-						Kind  string `json:"__typename"`
-						Tweet *xPost
-					}
+						Kind   string `json:"__typename"`
+						Reason string `json:"reason"`
+						Tweet  *xPost
+					} `json:"result"`
 				} `json:"tweet_results"`
 			} `json:"create_tweet"`
-		}
+		} `json:"data"`
 	}
 	h := make(http.Header)
-	h.Set("X-Twitter-Active-User", "yes")
-	if err := c.request(ctx, a, publish, createPath, "application/json", []byte(encode(payload)), h, &response); err != nil {
+	h.Set("Referer", "https://x.com/compose/post")
+	onResp := func(resp *http.Response) { c.absorbX(resp, &a) }
+	if err := c.requestWith(ctx, a, publish, createPath, "application/json", []byte(encode(payload)), h, &response, onResp); err != nil {
 		return err
 	}
+	if response.Data == nil {
+		return social.Explain(social.Network, "publish", "no_data")
+	}
+	if response.Data.Created == nil {
+		return social.Explain(social.Network, "publish", "no_create")
+	}
+	if response.Data.Created.Results == nil || response.Data.Created.Results.Result == nil {
+		return social.Explain(social.Network, "publish", "no_result")
+	}
 	result := response.Data.Created.Results.Result
-	if result.Kind == "TweetWithVisibilityResults" && result.Tweet != nil {
+	switch result.Kind {
+	case "TweetUnavailable":
+		if code, ok := xUnavailableReasons[result.Reason]; ok {
+			return social.Explain(social.Network, "publish", "unavailable", code)
+		}
+		return social.Explain(social.Network, "publish", "unavailable")
+	case "TweetTombstone":
+		return social.Explain(social.Network, "publish", "tombstone")
+	}
+	if result.Tweet != nil && (result.Kind == "TweetWithVisibilityResults" || result.xPost.ID == "" && result.xPost.Legacy.ID == "") {
 		return result.Tweet.confirm(id)
 	}
 	return result.xPost.confirm(id)

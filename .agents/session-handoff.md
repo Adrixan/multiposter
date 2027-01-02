@@ -3,6 +3,18 @@
 This repository starts with version 0.6.1. Earlier versions were developed privately. Rules and decisions are in
 `AGENTS.md`, the design is in `docs/concept.md`, the changes per version are in `CHANGELOG.md`.
 
+## 2027-01-02 | 0.6.8 (18)
+- Investigated repeated `publish no_post` on X with no post created. Neither Multiposter's X path nor
+  X's `CreateTweet` query ID (`XDnXQiTvqHPuGYj-cyt0dQ`) and 38 feature switches changed since 0.6.4.
+- Aligned X requests with `gobird`, `OldTweetDeck` and `twikit` without imitating `x-client-transaction-id`:
+  browser User-Agent, `Sec-Fetch-*`, `Accept`, `Accept-Language`, `X-Twitter-Client-Language`,
+  `X-Client-UUID`, `X-Twitter-Client-DeviceID`, `X-Twitter-Client-User-ID`, composer `Referer` on
+  `CreateTweet`, `"tagged_users": []` in `media_entities`, and absorbing rotated `ct0` cookies.
+- Extended X post confirmation for wrapped `result.tweet` and `legacy.id_str` (flagging conflicts as
+  `publish id_mismatch`) and split missing-post HTTP 200 replies into safe structural codes
+  (`no_data`, `no_create`, `no_result`, `unavailable`, `tombstone`, `no_post`). Offline tests only;
+  no live account used.
+
 ## 2027-01-01 | 0.6.7 (17)
 - Reproduced `prepare 200 logged_out` after sign-in. The 0.6.6 test fixture assumed the Instagram ID
   appeared in USER_ID. A signed-in CurrentUserInitialData module can pair USER_ID zero with
@@ -78,6 +90,7 @@ This repository starts with version 0.6.1. Earlier versions were developed priva
 - Tests and emulator checks use fake messengers, because the arm64 Go library does not start in an x86 emulator.
 
 ## Next
-- Maintainer verification on 0.6.7: keep the existing account and try Instagram alone if the photo is missing.
-  Record only the short error code if the service refuses. Check the profile before retrying an uncertain post.
+- Maintainer verification on 0.6.8: keep the existing X account and try a fresh photo to X. If X still
+  refuses or drops the post without `x-client-transaction-id`, record the exact `Fehlercode:` (for
+  example `publish no_result` or `publish unavailable`) so we know the exact reply shape.
 - Possible later: a built-in Telegram api_id pair cannot be published, so Telegram keeps its extra code step.
