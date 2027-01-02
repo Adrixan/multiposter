@@ -23,7 +23,6 @@ const (
 	instagramSite     = "https://www.instagram.com"
 	instagramWebAppID = "936619743392459"
 	instagramASBDID   = "359341"
-	instagramWebUA    = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
 	provenanceOrigin  = `{"origin":["EXTERNAL"]}`
 )
 
@@ -355,7 +354,7 @@ func (c *Client) bootstrapInstagram(ctx context.Context, a *account) (instagramP
 		return page, social.BadInput
 	}
 	r.GetBody = nil
-	r.Header.Set("User-Agent", instagramWebUA)
+	r.Header.Set("User-Agent", browserUA)
 	r.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 	r.Header.Set("Accept-Language", "en-US,en;q=0.9")
 	r.Header.Set("Sec-Fetch-Dest", "document")

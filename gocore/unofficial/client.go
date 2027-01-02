@@ -202,7 +202,7 @@ func (c *Client) Link(ctx context.Context, session, choice string) error {
 	}
 	switch c.service {
 	case "x":
-		uid, user, err := c.xIdentity(ctx, a)
+		uid, user, err := c.xIdentity(ctx, &a)
 		if err != nil {
 			return err
 		}

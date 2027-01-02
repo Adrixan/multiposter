@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.8 (2027-01-02)
+- X requests now send the web client's browser User-Agent, `Sec-Fetch-*`, `Accept`, `Accept-Language`,
+  `X-Twitter-Client-Language`, `X-Client-UUID`, `X-Twitter-Client-DeviceID`, `X-Twitter-Client-User-ID`,
+  and `Referer: https://x.com/compose/post` on `CreateTweet`, include `"tagged_users": []` in
+  `media_entities`, and absorb rotated `ct0` cookies across requests. `x-client-transaction-id` stays
+  unimplemented by design.
+- X publication replies now recognize wrapped `result.tweet` payloads and `legacy.id_str` while keeping
+  conflicting IDs uncertain (`publish id_mismatch`). Missing-post replies now distinguish safe structural
+  codes (`publish no_data`, `publish no_create`, `publish no_result`, `publish unavailable`,
+  `publish tombstone`, `publish no_post`) without exposing server text.
+- Existing X links stay valid; updating the app does not resend anything. Offline tests cover the web
+  protocol headers, rotated `ct0` persistence and reply shapes. Live posting against a real X account
+  remains unverified.
+
 ## 0.6.7 (2027-01-01)
 - Instagram could show `prepare 200 logged_out` after a successful sign-in. Multiposter now checks the
   Instagram sign-in flag for the current user. A zero in Meta’s shared user ID field can coexist with

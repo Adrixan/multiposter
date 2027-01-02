@@ -13,7 +13,10 @@ import (
 	"github.com/Adrixan/multiposter/gocore/social"
 )
 
-const form = "application/x-www-form-urlencoded; charset=UTF-8"
+const (
+	form      = "application/x-www-form-urlencoded; charset=UTF-8"
+	browserUA = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
+)
 
 type stage int
 
@@ -142,13 +145,15 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 		r.Header.Set("Content-Type", content)
 	}
 	instagramSend := a.Service == "instagram" && step != identify
-	if instagramSend {
-		r.Header.Set("User-Agent", instagramWebUA)
+	if instagramSend || a.Service == "x" {
+		r.Header.Set("User-Agent", browserUA)
 	} else {
 		r.Header.Set("User-Agent", "Multiposter")
 	}
 	r.Header.Set("Origin", page)
-	r.Header.Set("Referer", page+"/")
+	if r.Header.Get("Referer") == "" {
+		r.Header.Set("Referer", page+"/")
+	}
 	r.AddCookie(&http.Cookie{Name: spec.cookie, Value: a.Key})
 	r.AddCookie(&http.Cookie{Name: spec.csrf, Value: a.CSRF})
 	if a.Service == "instagram" {
@@ -169,6 +174,24 @@ func (c *Client) exchange(ctx context.Context, a account, step stage, path, cont
 		r.Header.Set("Authorization", "Bearer "+a.Bearer)
 		r.Header.Set("X-CSRF-Token", a.CSRF)
 		r.Header.Set("X-Twitter-Auth-Type", "OAuth2Session")
+		r.Header.Set("X-Twitter-Active-User", "yes")
+		r.Header.Set("X-Twitter-Client-Language", "en")
+		r.Header.Set("Accept", "*/*")
+		r.Header.Set("Accept-Language", "en-US,en;q=0.9")
+		r.Header.Set("Sec-Fetch-Dest", "empty")
+		r.Header.Set("Sec-Fetch-Mode", "cors")
+		if step == upload {
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+		} else {
+			r.Header.Set("Sec-Fetch-Site", "same-origin")
+		}
+		if a.Device != "" {
+			r.Header.Set("X-Client-UUID", a.Device)
+			r.Header.Set("X-Twitter-Client-DeviceID", a.Device)
+		}
+		if a.UID != "" {
+			r.Header.Set("X-Twitter-Client-User-ID", a.UID)
+		}
 	} else if !(instagramSend && step == upload) {
 		r.Header.Set("X-CSRFToken", a.CSRF)
 	}

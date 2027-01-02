@@ -142,14 +142,17 @@ The store never puts session values in list keys. Removing a destination only de
 - Pinterest follows py3pin. The app lists the account's own boards. The board ID identifies the target. Only the fixed Pinterest upload
   bucket receives a separate multipart request, without login cookies. A positive storage response
   and a matching processing signature must precede Pin creation. The app asks for that signature for up to a minute.
-- X follows gobird with a bundled CreateTweet query ID (reviewed 2026-12-29). The account check needs the versioned
-  address `/i/api/1.1/…`; without the version X answers 404 to everybody. Its upload origin is fixed. The app checks the media
+- X follows gobird with a bundled CreateTweet query ID (reviewed 2027-01-02). The account check needs the versioned
+  address `/i/api/1.1/…`; without the version X answers 404 to everybody. Its upload origin is fixed. Requests send
+  the web client's browser headers, `Sec-Fetch-*`, composer referer, client/device/user headers and `tagged_users`
+  array, and absorb rotated `ct0` cookies without imitating `x-client-transaction-id`. The app checks the media
   ID after FINALIZE and checks the published photo ID in the reply. It reads `media_entities2` and the older
-  `legacy` lists on the post itself, including posts inside `TweetWithVisibilityResults`. A missing photo or
-  conflicting IDs leave the result uncertain.
+  `legacy` lists on the post itself, including wrapped posts and `legacy.id_str`. A missing post, missing photo or
+  conflicting IDs leave the result uncertain with a short structural code (`no_data`, `no_create`, `no_result`,
+  `unavailable`, `tombstone`, `no_post`, `id_mismatch`, `no_photo`, `photo_mismatch`).
   Error 226 ends the attempt. The original gobird fallback at that point would send only text.
   X's own web client also sends a computed signature (`x-client-transaction-id`) against automation. Without it X can
-  answer 404. The app does not imitate it.
+  answer 404 or drop the mutation. The app does not imitate it.
 - A failed request carries a short code made of step, HTTP status and error name (`social.Explain`). The app shows it.
   Free text from a service never gets that far. A 4xx answer to the publication is a refusal; a 5xx answer, a lost reply
   or an unreadable one stays unclear.
